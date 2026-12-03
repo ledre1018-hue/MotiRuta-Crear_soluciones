@@ -1,0 +1,73 @@
+package com.bustrack.auth;
+
+import com.bustrack.shared.ErrorApi;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.nio.charset.StandardCharsets;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+class AuthController {
+    private final AuthenticationManager autenticador;
+    private final HttpSessionSecurityContextRepository sesiones;
+    private final Usuarios usuarios;
+
+    AuthController(AuthenticationManager autenticador, HttpSessionSecurityContextRepository sesiones, Usuarios usuarios) {
+        this.autenticador = autenticador;
+        this.sesiones = sesiones;
+        this.usuarios = usuarios;
+    }
+
+    @GetMapping("/csrf")
+    Token csrf(CsrfToken csrf) {
+        return new Token(csrf.getHeaderName(), csrf.getToken());
+    }
+
+    @PostMapping("/login")
+    Usuarios.Identidad login(@RequestBody @Valid Credenciales datos, HttpServletRequest request,
+                            HttpServletResponse response) {
+        if (datos.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw credencialesInvalidas();
+        }
+        Authentication sesion;
+        try {
+            sesion = autenticador.authenticate(
+                    UsernamePasswordAuthenticationToken.unauthenticated(datos.username(), datos.password()));
+        } catch (AuthenticationException error) {
+            throw credencialesInvalidas();
+        }
+        Usuarios.Identidad identidad = usuarios.actual(sesion);
+        if (request.getSession(false) != null) {
+            request.getSession(false).invalidate();
+        }
+        var contexto = SecurityContextHolder.createEmptyContext();
+        contexto.setAuthentication(sesion);
+        SecurityContextHolder.setContext(contexto);
+        sesiones.saveContext(contexto, request, response);
+        return identidad;
+    }
+
+    @GetMapping("/me")
+    Usuarios.Identidad me(Authentication sesion) {
+        return usuarios.actual(sesion);
+    }
+
+    private ErrorApi credencialesInvalidas() {
+        return new ErrorApi(HttpStatus.UNAUTHORIZED, "CREDENCIALES_INVALIDAS", "Credenciales inválidas.");
+    }
+
+    record Credenciales(@NotBlank @Size(max = 80) String username, @NotBlank @Size(max = 72) String password) {}
+    record Token(String headerName, String token) {}
+}

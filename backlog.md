@@ -1,0 +1,111 @@
+# BusTrack — Backlog y plan de desarrollo
+
+Versión 0.1 · Los sprints son bloques de entrega. P0 imprescindible, P1 importante, P2 posterior.
+
+## Estado para continuar
+
+Última actualización: 2026-12-03.
+
+La versión de demostración sirve una interfaz web desde Spring Boot y usa PostgreSQL 16. El administrador gestiona vehículos y el planillero registra pasos durante un turno en línea. La interfaz actual usa HTML, CSS y JavaScript.
+
+| Trabajo | Estado | Disponible y pendiente |
+|---|---|---|
+| T01–T05 · Fundamentos | Parcial | Hay Maven Wrapper, Compose, cuatro migraciones SQL, datos ficticios y pruebas. Faltan preparar el repositorio compartido y su PR inicial, confirmar el arranque con Flyway en una BD vacía, configurar CI y validar el proceso con planilleros. |
+| HU01 · Acceso y permisos | Base operativa | Inicio y cierre de sesión, BCrypt, CSRF y acceso según empresa, rol y asignación. Falta la gestión de cuentas y el aprovisionamiento de administradores fuera del perfil `demo`. |
+| HU02 · Catálogos | Vehículos implementados | Alta, consulta, edición, desactivación y reactivación desde el panel de administrador. Faltan la gestión de rutas, sentidos, relojes y vínculos. |
+| HU03 · Objetivos y asignaciones | Consulta operativa | Hay resolución de objetivos vigentes por ruta, sentido y reloj, y los permisos usan las asignaciones. Faltan API y pantallas para administrar franjas y asignaciones. Los valores de demostración se cargan al iniciar el perfil `demo`. |
+| HU04–HU05 · Planilla y pasos | Flujo en línea implementado | Apertura de turno, búsqueda por placa o interno, registro manual con hora del servidor, historial, cálculo de intervalos y reintentos sin duplicar. Queda probar la experiencia visual y táctil en móvil. |
+| HU06 · Despacho y llegadas | Pendiente | Implementar salidas, asociación con viajes y llegadas estimadas cuando el servicio tenga datos suficientes. |
+| HU07 · Corrección y anulación | Pendiente | Existe auditoría del recálculo que produce la inserción de un paso anterior en la secuencia. Faltan corrección y anulación con motivo y versión, su interfaz y la consulta de auditoría. |
+| HU08 · Resumen y cierre | Flujo en línea implementado | Resumen por ruta y sentido, confirmación del cierre y bloqueo de nuevos pasos en un turno cerrado. La interfaz bloquea el cierre si queda un registro por confirmar en esa pestaña. Falta probar el cierre desde varios dispositivos. |
+| HU09–HU10 · Operación sin conexión y piloto | Pendiente | El reintento actual guarda el intento en la pestaña. Faltan la PWA, IndexedDB, la cola de sincronización, la resolución de conflictos y el piloto con datos y usuarios autorizados. |
+
+### Verificación y punto de partida
+
+- La última ejecución completó 13 pruebas, incluidas las del flujo del planillero y de permisos, duplicados, edición y estados del catálogo. Se usó PostgreSQL 16 y se aplicaron las migraciones SQL directamente. La descarga de dependencias impidió verificar el arranque automático con Flyway en el entorno local. [Pruebas de integración](backend/src/test/java/com/bustrack/FlujoPlanilleroTest.java) · [Pruebas de cálculo](backend/src/test/java/com/bustrack/paso/CalculadorIntervaloTest.java)
+- Se verificó que el cliente JavaScript podía crear un vehículo, encontrarlo y registrar su paso desde la planilla usando la API real. Queda pendiente una revisión visual en navegador. [Inicio de la demo y reproducción de pruebas](README.md#5-arranque-y-prueba-de-la-versión-web)
+- La demo quedó detenida y se verificó que el puerto 8080 estaba libre. El flujo se puede reproducir con `admin.demo` y `planillero.demo` siguiendo el README. [Contrato de la API implementada](api.md#implementación-inicial)
+
+### Siguiente trabajo sugerido
+
+1. Completar el arranque reproducible con Flyway y automatizar las pruebas de PostgreSQL en CI (T04–T05).
+2. Completar rutas, sentidos, relojes y vínculos (HU02) para administrar objetivos y asignaciones desde la aplicación (HU03).
+3. Implementar corrección y anulación auditadas (HU07) sobre el registro de pasos y sus pruebas existentes.
+
+### Registro al cerrar una tarea
+
+En la misma entrega, actualiza la fila del trabajo afectado y añade una entrada bajo **Entregas recientes**. Incluye la fecha, la tarea, qué quedó funcionando, cómo lo verificaste, qué quedó pendiente y dónde retomar. Indica las comprobaciones que no pudiste ejecutar y enlaza el PR o los archivos útiles cuando existan.
+
+### Entregas recientes
+
+- **2026-12-03 · Publicación de la demo (T01).** La rama `feature/bustrack-publicacion` incorpora el código, las pruebas, las migraciones y la documentación. El README de `main` se conserva como [diseño inicial](README-diseno.md). La verificación funcional de referencia es la ejecución de 13 pruebas registrada arriba. Quedan pendientes la revisión del PR, Flyway en una base vacía y la integración continua.
+- **2026-12-03 · Preparación para GitHub (T01).** Se revisó el conjunto local de código, configuración de ejemplo, migraciones, pruebas y documentación para compartirlo. Quedan pendientes la lectura de las ramas del repositorio remoto y la publicación una vez disponible el acceso a GitHub.
+- **2026-12-03 · Documentación de continuidad.** Se consolidó el estado de la demo, la última verificación y las dependencias para retomar HU02, HU03 y HU07. Se estableció el registro que acompaña cada entrega.
+
+## Sprint 0 — Fundamentos
+| ID | Tarea | Dependencia | Terminado cuando |
+|---|---|---|---|
+| T01 | Crear repo, main/develop, .gitignore, docs | — | PR inicial revisado |
+| T02 | Inicializar Java 21/Spring Boot, Angular 20 PWA, PostgreSQL Compose | T01 | backend/frontend arrancan localmente |
+| T03 | Validar proceso real con planilleros y empresa | — | acta, dudas y acuerdos con permiso |
+| T04 | Revisar DER, definir migraciones, semilla DEMO | T02 | migraciones reproducibles y test de BD |
+| T05 | Configurar CI y pruebas | T02 | build/tests automáticos en PR |
+
+## Sprint 1 — Catálogos y permisos
+### HU01 (P0) — Acceso seguro (RF01–02)
+Como usuario quiero iniciar sesión para acceder solo a lo autorizado. Tareas: usuario/empresa, BCrypt, seguridad, login DTO, guards Angular, pruebas de permisos cruzados. Aceptación: usuario inactivo o contraseña incorrecta no entra; P no modifica catálogos; A no accede a otra empresa.
+
+### HU02 (P0) — Catálogos (RF03–05)
+Como administrador quiero registrar vehículos, rutas, sentidos y relojes. Tareas: migraciones, repositorios, servicios, DTO, CRUD y pantallas. Aceptación: placa duplicada rechazada, interno único por empresa, mismo reloj en distintos sentidos, desactivación conserva pasos.
+
+### HU03 (P0) — Configuración y asignaciones (RF06–07)
+Como administrador quiero configurar objetivos y asignar servicios. Tareas: configuración por vigencia/franja, precedencia punto/sentido, asignaciones y validaciones. Aceptación: no solapamientos en mismo alcance, objetivos distintos ida/vuelta, permisos por vínculo. Dependencia HU01–02.
+
+## Sprint 2 — Núcleo operativo
+### HU04 (P0) — Apertura de planilla (RF08)
+Como planillero quiero abrir una planilla de mi reloj. Aceptación: solo reloj autorizado, no dos planillas abiertas del mismo usuario/reloj; acceso a planilla actual. Dependencia HU03.
+
+### HU05 (P0) — Registro de paso (RF10–12)
+Como planillero quiero registrar una buseta con pocos toques y ver intervalo. Tareas: servicio puro de clasificación, tests CP01–06, endpoint, idempotencia, bloqueo transaccional, búsqueda interno/placa, pantalla principal y teclado. Aceptación: primer paso SIN_REFERENCIA, H=240/h=60 MUY_JUNTO, h=240 BIEN, h=480 HUECO, sentidos separados, UUID duplicado no crea otra fila. Dependencia HU04.
+
+### HU06 (P1) — Despacho y esperadas (RF09,RF13)
+Como planillero quiero conocer las próximas busetas estimadas. Tareas: viaje, registro salida, ETA y lista de esperadas. Aceptación: ETA solo con salida/distancia/velocidad; paso sin viaje permitido; no etiquetar atraso por ETA. Dependencia HU02–05.
+
+## Sprint 3 — Corrección y cierre
+### HU07 (P0) — Corrección/anulación (RF14–15,RF20)
+Como planillero quiero corregir errores conservando evidencia. Tareas: versión, auditoría, recálculo de origen/destino, pantalla de corrección. Aceptación: motivo obligatorio, versión obsoleta 409, no borrado, CP07–08 correctos. Dependencia HU05.
+
+### HU08 (P0) — Resumen y cierre (RF16–17)
+Como planillero quiero consultar estadísticas y cerrar el turno. Tareas: agregaciones por sentido, media, totales, UI, cierre transaccional. Aceptación: totales excluyen anulados, media excluye SIN_REFERENCIA, cierre bloqueado por pendientes locales, no admite nuevos pasos ordinarios. Dependencia HU07.
+
+## Sprint 4 — Offline y piloto
+### HU09 (P0) — Operación offline (RF18–19)
+Como planillero quiero registrar pasos cuando no tenga señal. Tareas: cache de PWA, catálogo local, IndexedDB, cola UUID, sincronización al reconectar, conflictos y renovación de sesión. Diseñar idempotencia desde HU05, no dejarla para el final. Aceptación: reinicio no pierde pasos; reintentos no duplican; llegada tardía recalcula; conflictos visibles; sin credenciales almacenadas; cierre confirmado solo online. Apertura de planilla online inicialmente. Dependencia HU05,HU07,HU08.
+
+### HU10 (P0) — Piloto controlado
+Como equipo quiero validar BusTrack con una ruta y reloj reales autorizados. Tareas: pruebas de dispositivo, sol, dos clientes, modo avión, respaldo/restauración, permisos, formación y acta de resultados. Aceptación: criterios acordados con empresa, incidentes documentados y sin defectos críticos abiertos. Dependencia HU09 y validación T03.
+
+## Posterior al MVP
+| ID | Historia | Prioridad |
+|---|---|---|
+| HU11 | GPS y trazados con PostGIS/MapLibre | P2 |
+| HU12 | Reportes avanzados, tiempos por tramo y exportación | P2 |
+| HU13 | Consulta AMC con permisos explícitos | P2 |
+| HU14 | GTFS y frecuencias | P2 |
+| HU15 | Novedades, conductores y turnos ampliados tras validar | P2 |
+| HU16 | Apertura y despacho offline con IDs de cliente y resolución de dependencias | P2 / revisar con empresa |
+
+## Definition of Ready
+Historia con actor, valor, criterios verificables, reglas vinculadas, dependencias y dudas identificadas. No asumir reglas reales no confirmadas.
+
+## Definition of Done
+- Código revisado y fusionado a develop mediante PR.
+- Tests unitarios/integración relevantes pasan; build frontend/backend reproducible.
+- DTO y permisos revisados; migraciones Flyway aplican en BD limpia.
+- UI accesible y estados de carga/error/empty/offline según alcance.
+- API y documentos actualizados, sin secretos ni datos reales de prueba.
+- Demostración funcional y aceptación de criterios; incidencias registradas.
+- Fila de trabajo y registro de entrega actualizados en este backlog.
+
+## Tablero Kanban sugerido
+Pendiente → Listo → En desarrollo → Revisión → Pruebas → Terminado. WIP propuesto: máximo dos tareas de desarrollo simultáneas por persona, ajustar al tamaño del equipo. Ramas feature/HU05-registro-paso; commits `feat: register vehicle passage`, `test: cover interval boundaries`. No asignar personas ni fechas hasta conocer equipo y disponibilidad.
