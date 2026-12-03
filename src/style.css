@@ -116,6 +116,7 @@ input[type="checkbox"] { accent-color: var(--ink); height: 1rem; width: 1rem; fl
 .thermo-value { margin: .35rem 0; }
 .thermo-value strong, .clock-card strong { font-size: clamp(1.45rem, 4vw, 2rem); letter-spacing: -.04em; }
 .thermo-value span, .thermometer p, .clock-card p[data-offset] { font-size: .74rem; color: var(--muted); }
+.thermo-value span { margin-left: .18rem; }
 .thermometer progress { display: block; width: 100%; height: .52rem; appearance: none; background: #e5ebeb; border: 0; border-radius: 1rem; overflow: hidden; margin: .4rem 0; }
 .thermometer progress::-webkit-progress-bar { background: #e5ebeb; }
 .thermometer progress::-webkit-progress-value { background: var(--green); }
@@ -178,6 +179,11 @@ table { border-collapse: collapse; width: 100%; margin-top: .66rem; font-size: .
 th, td { padding: .55rem .2rem; text-align: center; border-bottom: 1px solid var(--line); }
 th:first-child { text-align: left; }
 th small { display: block; }
+.audit { margin-top: 1rem; }
+.audit summary { cursor: pointer; font-weight: 750; padding: .55rem 0; }
+.audit ul { padding-left: 1.25rem; }
+.audit li + li { margin-top: .55rem; }
+.audit small { display: block; margin-top: .2rem; }
 .receipt { overflow: hidden; }
 .receipt-top { display: flex; align-items: center; gap: .5rem; background: var(--ink); color: #fff; padding: .8rem; border-bottom: 3px solid var(--brand); }
 .receipt-body { padding: 1rem; display: grid; gap: .55rem; }
@@ -195,6 +201,15 @@ th small { display: block; }
 .locked-panel strong { font-size: 2.4rem; }
 .lock-emblem { padding: 1rem; background: var(--soft); border-radius: 50%; line-height: 1; }
 .lock-emblem .icon { font-size: 1.8rem; }
+
+@media (max-width: 639px) {
+  .top-body { min-height: 66px; }
+  .workspace { padding-top: 1.15rem; }
+  .page-heading { gap: .68rem; margin-bottom: .85rem; }
+  .board-grid, .board-main, .board-side { gap: .65rem; }
+  .routes-card, .thermometer, .clock-card { padding-block: .76rem; }
+  .route-name { margin-block: .47rem .42rem; }
+}
 
 @media (min-width: 640px) {
   .top-body { padding-inline: 1.75rem; }

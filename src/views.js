@@ -213,6 +213,9 @@ export function daily(state, shift, closedView) {
   if (!shift) return `<main class="workspace narrow">${back('Inicio')}<h1>Planilla del día</h1>${empty('Aún no hay turnos.')}</main>`
   const { counts, breakdown } = turnReport(state, shift)
   const point = pointById(shift.pointId)
+  const audit = state.passes.filter((pass) => pass.shiftId === shift.id)
+    .flatMap((pass) => (pass.audit ?? []).map((edit) => ({ ...edit, pass })))
+    .sort((a, b) => b.at - a.at)
   return `<main class="workspace report-layout">
     ${back(state.activeShiftId ? 'Volver a la planilla' : 'Inicio')}
     <div class="page-heading"><div><p class="eyebrow">${dateLabel(shift.startedAt)}${shift.demo ? ' · Demostración' : ''}</p>
@@ -232,6 +235,11 @@ export function daily(state, shift, closedView) {
         <table><thead><tr><th scope="col">Ruta</th><th scope="col">Pasos</th><th scope="col">Bien</th><th scope="col">Juntos</th><th scope="col">Huecos</th></tr></thead>
         <tbody>${breakdown.map((line) => `<tr><th scope="row">${line.routeId} <small>${directions[line.directionId]}</small></th>
           <td>${line.total}</td><td>${line.good}</td><td>${line.close}</td><td>${line.gap}</td></tr>`).join('')}</tbody></table>
+        ${audit.length && !closedView ? `<details class="audit"><summary>Historial de correcciones (${audit.length})</summary>
+          <ul>${audit.map(({ previous, reason, operator, at, voided }) => `<li>
+            <strong>${escape(vehicleLabel(previous))} · ${previous.routeId} · ${directions[previous.directionId]}</strong>
+            <small>${voided ? 'Anulado' : 'Corregido'} · ${escape(reason)} · ${escape(operator)} · ${time(at, true)}</small>
+          </li>`).join('')}</ul></details>` : ''}
       </section>
       <section class="card receipt" aria-label="Comprobante del turno">
         <div class="receipt-top"><img src="./icon-192.png" alt="" width="32" height="32"><strong>MotiRuta</strong></div>

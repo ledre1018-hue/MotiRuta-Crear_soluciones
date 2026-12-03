@@ -2,7 +2,29 @@
 
 Aplicación para el control y seguimiento de rutas de busetas en Cúcuta y su Área Metropolitana (AMC). Está pensada para quienes llevan las planillas en los puntos de control: registrar el paso de cada buseta, medir el intervalo entre vehículos y detectar a tiempo retrasos o busetas que van pegadas.
 
-> **Estado:** en diseño. Este repositorio reúne la documentación, los datos base y el plan de desarrollo.
+> **Estado:** MVP local del planillero. Incluye apertura de turno, control y despacho, correcciones, cierre y operación sin conexión.
+
+## Probar el MVP
+
+Con Node.js 22.12 o posterior:
+
+```bash
+npm ci
+npm test
+npm run build
+npm run preview
+```
+
+Abre la dirección de Vite Preview. El modo de desarrollo se ejecuta con `npm run dev`. Usa la compilación de producción en `localhost` o HTTPS para probar la instalación y el modo sin conexión.
+
+1. Elige un planillero, Reloj La Parada y las rutas del turno. Marca **Cargar un turno de demostración** para ver salidas y pasos simulados. Comprueba la planilla a 390 px y en escritorio.
+2. Cambia TS23 de Ida a Vuelta y comprueba los objetivos de 3,5 y 8 min. Registra una buseta esperada en un toque y registra otra manualmente con un número interno o placa, una novedad y una foto.
+3. Toca un paso, corrígelo con motivo y prueba una anulación. Revisa los KPIs, el historial y el desglose en **Planilla del día**. Cierra el turno y descarga el comprobante visual o comparte el resumen por WhatsApp.
+4. Inicia un turno normal en Despacho Centro. Registra una salida y revisa la próxima hora sugerida. Tras la primera carga, desactiva la red, recarga y registra otra salida. Comprueba que los pasos y la cola de pendientes sobreviven a otra recarga. Al cerrar ese turno y abrir La Parada en el mismo navegador, las salidas aparecerán como esperadas.
+
+El turno de demostración mantiene sus registros separados de los operativos y de la cola. El reloj simula una referencia del servidor con un desfase inicial de +7 s. IndexedDB guarda los turnos, pasos, fotografías y operaciones pendientes en el mismo origen del navegador. La cola permanece pendiente hasta incorporar un servidor que confirme la recepción. Usa **Configurar** en un turno normal para ajustar el objetivo y los umbrales del semáforo por ruta y sentido.
+
+El MVP usa los 6,2 km de La Parada como distancia inicial para estimar llegadas de ambos sentidos y las velocidades medias AMC de las cuatro rutas de ejemplo. Las frecuencias usan identificadores de viajes patrón e intervalos en segundos, con ventanas de servicio por completar cuando se cuente con datos para exportar GTFS. [Referencia de GTFS](https://gtfs.org/documentation/schedule/reference/#frequenciestxt)
 
 ---
 

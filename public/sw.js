@@ -10,9 +10,10 @@ self.addEventListener('install', (event) => {
     const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
       .map((match) => new URL(match[1], scope))
       .filter((url) => url.href.startsWith(scope))
-      .map((url) => new Request(url, { cache: 'reload' }))
+      .map((url) => url.href)
     const cache = await caches.open(cacheName)
-    await cache.addAll([...assets, new Request(new URL('icon-512.png', scope), { cache: 'reload' })])
+    const urls = new Set([...assets, new URL('icon-512.png', scope).href])
+    await cache.addAll([...urls].map((url) => new Request(url, { cache: 'reload' })))
     await cache.put(scope, shell)
     await self.skipWaiting()
   })())
@@ -31,6 +32,13 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || !request.url.startsWith(scope)) return
   event.respondWith((async () => {
     const cache = await caches.open(cacheName)
-    return (await cache.match(request.mode === 'navigate' ? scope : request)) ?? fetch(request)
+    if (request.mode !== 'navigate') return (await cache.match(request)) ?? fetch(request)
+    try {
+      const response = await fetch(request, { signal: AbortSignal.timeout(2_500) })
+      if (response.ok) return response
+    } catch {
+      // La navegación puede seguir con la última versión guardada.
+    }
+    return (await cache.match(scope)) ?? Response.error()
   })())
 })
