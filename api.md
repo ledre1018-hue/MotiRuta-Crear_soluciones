@@ -13,6 +13,23 @@ Versión 0.1 · Base `/api/v1`. JSON UTF-8, instantes ISO 8601 UTC e intervalos 
 - `GET /planillas/{id}/resumen` devuelve los totales de la planilla propia y los agrupa por ruta y sentido. `POST /planillas/{id}/cierre` recibe `version` y devuelve la planilla cerrada. Un reintento con la versión usada para cerrarla devuelve esa misma planilla. Para recuperar un turno, el listado acepta `estado=ABIERTA` o `estado=CERRADA` y el filtro opcional `puntoControlId`.
 - Las demás rutas y variantes de los ejemplos forman parte del contrato propuesto.
 
+### Administración de rutas y relojes
+
+Las rutas de esta tabla usan el prefijo `/api/v1/admin` y requieren `ADMIN_EMPRESA`. Los listados devuelven arreglos JSON. Las altas responden `201` y las ediciones completas por `PUT` requieren la última `version`.
+
+| Listado y alta | Edición | Datos |
+|---|---|---|
+| `GET /rutas`, `POST /rutas` | `PUT /rutas/{id}` | `codigo`, `nombre`, `longitudTotalKm` opcional, `activo` |
+| `GET /rutas/{id}/sentidos`, `POST /rutas/{id}/sentidos` | `PUT /sentidos/{id}` | `sentido` al crear, `longitudKm` opcional, `activo` al editar |
+| `GET /puntos-control`, `POST /puntos-control` | `PUT /puntos-control/{id}` | `nombre`, `latitud` y `longitud` juntas si se indican, `activo` |
+| `GET /sentidos/{id}/vinculos`, `POST /sentidos/{id}/vinculos` | `PUT /vinculos/{id}` | `puntoControlId` al crear, `orden`, `distanciaOrigenKm` opcional, `tipo` (`RELOJ` o `DESPACHO`), `activo` al editar |
+| `GET /sentidos/{id}/objetivos`, `POST /sentidos/{id}/objetivos` | `PUT /sentidos/{id}/objetivos/{objetivoId}` | `rutaPuntoControlId` opcional, `segundoInicio`, `segundoFin`, `vigenciaDesde`, `vigenciaHasta` opcional, `intervaloSeg`, velocidad y umbrales opcionales |
+| `GET /vinculos/{id}/asignaciones`, `POST /vinculos/{id}/asignaciones` | `PUT /vinculos/{id}/asignaciones/{asignacionId}` | `usuarioId` al crear, `desde`, `hasta` opcional, ambos con zona horaria |
+
+`GET /planilleros` devuelve las cuentas activas de la empresa que se pueden asignar. Las franjas usan segundos del día en Bogotá y admiten `86400` como fin excluido. Las fechas de vigencia también tienen un fin excluido. Un objetivo de punto prevalece sobre el objetivo general del sentido. Una vez iniciada la vigencia de un objetivo, se puede acortar su fecha final a partir del día siguiente e incorporar otra configuración al terminar. Los pasos conservan los valores de la configuración aplicada.
+
+Un punto compartido ya vinculado a la empresa aparece como consultable con `editable: false`. Se puede vincular a otros sentidos de la misma empresa. Un registro ajeno devuelve `404`. Los duplicados, solapamientos y versiones obsoletas devuelven `409`.
+
 ## 1. Convenciones y seguridad
 Authorization: Bearer <token> si se elige JWT; expiración corta, renovación segura y revocación según implementación. HTTPS en producción. No confiar en roles ni empresa del payload. ADMIN_EMPRESA (A) y PLANILLERO (P) solo con alcance autorizado. Listados `page=0&size=20` (máximo 100), orden estable; respuesta `{ "items": [], "page": 0, "size": 20, "totalElements": 0 }`. No devolver entidades JPA ni passwordHash. Validación Bean Validation y servicio.
 

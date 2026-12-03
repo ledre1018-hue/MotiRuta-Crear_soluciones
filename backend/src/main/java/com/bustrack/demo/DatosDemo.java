@@ -71,7 +71,8 @@ class DatosDemo implements ApplicationRunner {
                     SELECT id, sentido FROM ruta_demo CROSS JOIN (VALUES ('IDA'), ('VUELTA')) AS datos(sentido)
                     RETURNING id, sentido
                 ), reloj AS (
-                    INSERT INTO punto_control (nombre) VALUES ('Reloj DEMO') RETURNING id
+                    INSERT INTO punto_control (empresa_propietaria_id, nombre)
+                    SELECT id, 'Reloj DEMO' FROM empresa_demo RETURNING id
                 ), vinculos AS (
                     INSERT INTO ruta_punto_control (ruta_sentido_id, punto_control_id, orden, tipo)
                     SELECT sentidos.id, reloj.id, 1, 'RELOJ' FROM sentidos CROSS JOIN reloj RETURNING id, ruta_sentido_id

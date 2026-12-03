@@ -45,7 +45,8 @@ class Seguridad {
     SecurityFilterChain api(HttpSecurity http, HttpSessionSecurityContextRepository sesiones,
                             ObjectMapper json) throws Exception {
         http.authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/", "/index.html", "/app.js", "/api.js", "/catalogo.js", "/styles.css",
+                        .requestMatchers("/", "/index.html", "/app.js", "/api.js", "/catalogo.js", "/styles.css", "/logo-bustrack.png",
+                                "/red.js",
                                 "/api/v1/auth/csrf", "/api/v1/auth/login", "/error").permitAll()
                         .anyRequest().authenticated())
                 .securityContext(context -> context.securityContextRepository(sesiones))

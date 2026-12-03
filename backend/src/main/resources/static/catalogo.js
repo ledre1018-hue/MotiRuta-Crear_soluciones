@@ -76,15 +76,14 @@ export function crearCatalogo(el, ejecutar, mensaje) {
 
     function buscar() {
         const seleccion = { q: el('catalog-query').value.trim(), activo: el('catalog-status').value === 'true' };
-        ejecutar(() => cargar(0, seleccion));
+        return cargar(0, seleccion);
     }
 
     el('catalog-search-form').addEventListener('submit', evento => {
         evento.preventDefault();
-        buscar();
+        ejecutar(buscar);
     });
-    el('catalog-status').addEventListener('change', buscar);
-    el('catalog-tab').addEventListener('click', buscar);
+    el('catalog-status').addEventListener('change', () => ejecutar(buscar));
     el('catalog-add').addEventListener('click', () => abrir());
     el('catalog-cancel').addEventListener('click', () => dialogo.close());
     el('catalog-previous').addEventListener('click', () => ejecutar(() => cargar(resultado.page - 1)));
@@ -124,5 +123,5 @@ export function crearCatalogo(el, ejecutar, mensaje) {
         });
     });
 
-    return { cargar, renderizar, limpiar };
+    return { cargar, buscar, renderizar, limpiar };
 }

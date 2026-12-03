@@ -1,5 +1,6 @@
 import { solicitar } from './api.js';
 import { crearCatalogo } from './catalogo.js';
+import { crearRed } from './red.js';
 
 const el = id => document.getElementById(id);
 const hora = new Intl.DateTimeFormat('es-CO', {
@@ -31,6 +32,7 @@ let vehiculo;
 let pendiente;
 let ocupado = false;
 const catalogo = crearCatalogo(el, ejecutar, mensaje);
+const red = crearRed(el, ejecutar, mensaje, opciones);
 
 function mensaje(id, texto = '') {
     const campo = el(id);
@@ -125,12 +127,12 @@ function mostrarResumen() {
     el('summary-empty').textContent = planilla ? 'Resumen pendiente de cargar.' : 'Abre una planilla para consultar el resumen.';
     if (!resumen) return;
     const metricas = [
-        ['Pasos válidos', resumen.totalPasosValidos], ['Bien', resumen.bien],
-        ['Muy juntos', resumen.muyJuntos], ['Huecos', resumen.huecos],
+        ['Pasos válidos', resumen.totalPasosValidos], ['Bien', resumen.bien, 'good'],
+        ['Muy juntos', resumen.muyJuntos, 'tight'], ['Huecos', resumen.huecos, 'gap'],
         ['Sin referencia', resumen.sinReferencia], ['Anulados', resumen.anulados]
     ];
-    el('summary-metrics').replaceChildren(...metricas.map(([etiqueta, valor]) => {
-        const tarjeta = nodo('div', '', 'panel metric');
+    el('summary-metrics').replaceChildren(...metricas.map(([etiqueta, valor, estilo = 'neutral']) => {
+        const tarjeta = nodo('div', '', `panel metric metric-${estilo}`);
         tarjeta.append(nodo('span', etiqueta), nodo('strong', numero.format(valor)));
         return tarjeta;
     }));
@@ -160,23 +162,29 @@ function renderizar() {
     el('logout').disabled = ocupado;
     el('operation-tab').hidden = administrador;
     el('summary-tab').hidden = administrador;
-    el('catalog-tab').hidden = !administrador;
-    el('catalog-tab').disabled = bloqueado;
-    el('catalog-view').hidden = !administrador;
+    for (const tab of ['catalog', 'network']) {
+        const boton = el(`${tab}-tab`);
+        boton.hidden = !administrador;
+        boton.disabled = bloqueado;
+        el(`${tab}-view`).hidden = !administrador || vista !== tab;
+        if (administrador && vista === tab) boton.setAttribute('aria-current', 'page');
+        else boton.removeAttribute('aria-current');
+    }
     el('service-panel').hidden = administrador;
     mostrarConexion();
     actualizarReloj();
     if (administrador) {
-        el('page-title').textContent = 'Catálogo de vehículos';
+        el('page-title').textContent = vista === 'network' ? 'Rutas y relojes' : 'Catálogo de vehículos';
         for (const id of ['operation-view', 'summary-view', 'pending']) el(id).hidden = true;
-        catalogo.renderizar(bloqueado);
+        if (vista === 'network') red.renderizar(bloqueado);
+        else catalogo.renderizar(bloqueado);
         return;
     }
     opciones(el('control-point'), puntos, punto, item => item.nombre, 'Sin puntos asignados');
     opciones(el('service'), serviciosDelPunto(), vinculo, item => `${item.codigo} · ${item.ruta} · ${sentido(item.sentido)}`, 'Sin servicios asignados');
     el('shift-status').textContent = abierta ? `Planilla #${planilla.id} abierta` : planilla ? `Planilla #${planilla.id} cerrada` : 'Sin planilla';
     el('shift-status').className = `badge ${abierta ? 'good' : 'neutral'}`;
-    el('open-shift').hidden = abierta || !punto;
+    el('open-shift').hidden = abierta || !vinculo;
     el('open-shift').disabled = bloqueado || Boolean(pendiente);
     el('pending').hidden = !pendiente;
     el('retry').disabled = bloqueado;
@@ -185,8 +193,8 @@ function renderizar() {
     el('last-pass').textContent = estadoServicio?.ultimoPaso ? hora.format(new Date(estadoServicio.ultimoPaso)) : '—';
     el('registration-form').hidden = !abierta || !vinculo;
     el('registration-state').hidden = abierta && Boolean(vinculo);
-    el('registration-state').textContent = planilla?.estado === 'CERRADA'
-        ? 'Abre otra planilla para registrar vehículos.' : 'Abre una planilla para registrar vehículos.';
+    el('registration-state').textContent = abierta && !vinculo ? 'Ya no hay servicios asignados en este punto.'
+        : planilla?.estado === 'CERRADA' ? 'Abre otra planilla para registrar vehículos.' : 'Abre una planilla para registrar vehículos.';
     el('vehicle-search').disabled = ocupado || Boolean(pendiente);
     el('search-button').disabled = bloqueado || Boolean(pendiente);
     el('register').disabled = bloqueado || Boolean(pendiente) || !vehiculo;
@@ -256,6 +264,7 @@ function limpiarSesion() {
     punto = vinculo = planilla = estadoServicio = resumen = pasos = pendiente = undefined;
     vista = 'operation';
     catalogo.limpiar();
+    red.limpiar();
     limpiarBusqueda();
     for (const id of ['history', 'summary-rows', 'summary-metrics', 'vehicles', 'service', 'control-point']) {
         el(id).replaceChildren();
@@ -266,6 +275,7 @@ function limpiarSesion() {
 async function iniciarSesion(identidad) {
     usuario = identidad;
     if (identidad.rol === 'ADMIN_EMPRESA') {
+        vista = 'catalog';
         await catalogo.cargar();
         return;
     }
@@ -273,20 +283,36 @@ async function iniciarSesion(identidad) {
     await actualizarServicios();
 }
 
-async function actualizarServicios() {
+async function listarPaginas(ruta, parametros = {}) {
     const items = [];
     let page = 0;
     let resultado;
     do {
-        resultado = await solicitar(`/ruta-puntos-control?size=100&page=${page}`);
+        const consulta = new URLSearchParams({ ...parametros, size: 100, page });
+        resultado = await solicitar(`${ruta}?${consulta}`);
         items.push(...resultado.items);
         page++;
     } while (resultado.items.length && items.length < resultado.totalElements);
-    vinculos = items;
-    puntos = [...new Map(vinculos.map(item => [item.puntoControlId, { id: item.puntoControlId, nombre: item.reloj }])).values()];
+    return items;
+}
+
+async function actualizarServicios() {
+    const [asignados, abiertas] = await Promise.all([
+        listarPaginas('/ruta-puntos-control'), listarPaginas('/planillas', { estado: 'ABIERTA' })
+    ]);
+    vinculos = asignados;
+    const porPunto = new Map(vinculos.map(item => [item.puntoControlId, { id: item.puntoControlId, nombre: item.reloj }]));
+    for (const turno of abiertas) {
+        if (!porPunto.has(turno.puntoControlId)) {
+            porPunto.set(turno.puntoControlId, { id: turno.puntoControlId, nombre: `Planilla #${turno.id} · Sin asignación` });
+        }
+    }
+    puntos = [...porPunto.values()];
     const pendienteVinculo = vinculos.find(item => item.id === pendiente?.datos.rutaPuntoControlId);
+    const pendienteTurno = abiertas.find(item => item.id === pendiente?.datos.planillaId);
     const actual = puntos.find(item => item.id === punto)?.id;
-    await seleccionarPunto(pendienteVinculo?.puntoControlId ?? actual ?? puntos[0]?.id, pendienteVinculo?.id ?? vinculo);
+    await seleccionarPunto(pendienteVinculo?.puntoControlId ?? pendienteTurno?.puntoControlId ?? actual ?? puntos[0]?.id,
+        pendienteVinculo?.id ?? vinculo);
 }
 
 async function seleccionarPunto(id, preferido) {
@@ -339,7 +365,7 @@ async function enviarPaso() {
     try {
         paso = await solicitar('/pasos', { metodo: 'POST', datos, operacion });
     } catch (error) {
-        if ([400, 404, 409, 422].includes(error.status)) guardarPendiente(undefined);
+        if ([400, 404, 409, 422].includes(error.status) || error.code === 'PUNTO_NO_ASIGNADO') guardarPendiente(undefined);
         throw error;
     }
     guardarPendiente(undefined);
@@ -420,6 +446,8 @@ el('register').addEventListener('click', () => ejecutar(async () => {
 }));
 el('retry').addEventListener('click', () => ejecutar(enviarPaso));
 el('operation-tab').addEventListener('click', () => { vista = 'operation'; renderizar(); });
+el('catalog-tab').addEventListener('click', () => ejecutar(async () => { vista = 'catalog'; await catalogo.buscar(); }));
+el('network-tab').addEventListener('click', () => ejecutar(async () => { vista = 'network'; await red.cargar(); }));
 el('summary-tab').addEventListener('click', () => ejecutar(async () => { vista = 'summary'; await cargarResumen(); }));
 el('close-shift').addEventListener('click', () => {
     const dialogo = el('close-dialog');

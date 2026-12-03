@@ -6,15 +6,15 @@ Versión 0.1 · Los sprints son bloques de entrega. P0 imprescindible, P1 import
 
 Última actualización: 2026-12-03.
 
-La versión de demostración sirve una interfaz web desde Spring Boot y usa PostgreSQL 16. El administrador gestiona vehículos y el planillero registra pasos durante un turno en línea. La interfaz actual usa HTML, CSS y JavaScript.
+La versión de demostración sirve una interfaz web desde Spring Boot y usa PostgreSQL 16. El administrador gestiona vehículos, rutas, relojes, objetivos y asignaciones. El planillero registra pasos durante un turno en línea. La interfaz actual usa HTML, CSS y JavaScript.
 
 | Trabajo | Estado | Disponible y pendiente |
 |---|---|---|
-| T01–T05 · Fundamentos | Parcial | Hay Maven Wrapper, Compose, cuatro migraciones SQL, datos ficticios y pruebas. Faltan preparar el repositorio compartido y su PR inicial, confirmar el arranque con Flyway en una BD vacía, configurar CI y validar el proceso con planilleros. |
+| T01–T05 · Fundamentos | Parcial | Hay Maven Wrapper, Compose, seis migraciones SQL, datos ficticios y pruebas. Quedan el PR inicial, la comprobación del arranque con Flyway en una base vacía, CI y la validación del proceso con planilleros. |
 | HU01 · Acceso y permisos | Base operativa | Inicio y cierre de sesión, BCrypt, CSRF y acceso según empresa, rol y asignación. Falta la gestión de cuentas y el aprovisionamiento de administradores fuera del perfil `demo`. |
-| HU02 · Catálogos | Vehículos implementados | Alta, consulta, edición, desactivación y reactivación desde el panel de administrador. Faltan la gestión de rutas, sentidos, relojes y vínculos. |
-| HU03 · Objetivos y asignaciones | Consulta operativa | Hay resolución de objetivos vigentes por ruta, sentido y reloj, y los permisos usan las asignaciones. Faltan API y pantallas para administrar franjas y asignaciones. Los valores de demostración se cargan al iniciar el perfil `demo`. |
-| HU04–HU05 · Planilla y pasos | Flujo en línea implementado | Apertura de turno, búsqueda por placa o interno, registro manual con hora del servidor, historial, cálculo de intervalos y reintentos sin duplicar. Queda probar la experiencia visual y táctil en móvil. |
+| HU02 · Catálogos | Implementado | Alta, consulta, edición, desactivación y reactivación de vehículos, rutas, sentidos, puntos de control y vínculos. Los puntos compartidos se consultan y vinculan dentro del alcance de la empresa. |
+| HU03 · Objetivos y asignaciones | Implementado | El administrador configura franjas y vigencias por sentido o punto y asigna planilleros activos a los vínculos. Se validan solapamientos y versiones. La planilla usa la asignación vigente y la prioridad de punto sobre sentido. |
+| HU04–HU05 · Planilla y pasos | Flujo en línea implementado | Apertura de turno, búsqueda por placa o interno, registro manual con hora del servidor, historial, cálculo de intervalos y reintentos sin duplicar. Se incorporó el logo y se ajustaron la planilla y el historial para pantallas estrechas. Queda probar la experiencia visual y táctil en móvil. |
 | HU06 · Despacho y llegadas | Pendiente | Implementar salidas, asociación con viajes y llegadas estimadas cuando el servicio tenga datos suficientes. |
 | HU07 · Corrección y anulación | Pendiente | Existe auditoría del recálculo que produce la inserción de un paso anterior en la secuencia. Faltan corrección y anulación con motivo y versión, su interfaz y la consulta de auditoría. |
 | HU08 · Resumen y cierre | Flujo en línea implementado | Resumen por ruta y sentido, confirmación del cierre y bloqueo de nuevos pasos en un turno cerrado. La interfaz bloquea el cierre si queda un registro por confirmar en esa pestaña. Falta probar el cierre desde varios dispositivos. |
@@ -22,15 +22,15 @@ La versión de demostración sirve una interfaz web desde Spring Boot y usa Post
 
 ### Verificación y punto de partida
 
-- La última ejecución completó 13 pruebas, incluidas las del flujo del planillero y de permisos, duplicados, edición y estados del catálogo. Se usó PostgreSQL 16 y se aplicaron las migraciones SQL directamente. La descarga de dependencias impidió verificar el arranque automático con Flyway en el entorno local. [Pruebas de integración](backend/src/test/java/com/bustrack/FlujoPlanilleroTest.java) · [Pruebas de cálculo](backend/src/test/java/com/bustrack/paso/CalculadorIntervaloTest.java)
-- Se verificó que el cliente JavaScript podía crear un vehículo, encontrarlo y registrar su paso desde la planilla usando la API real. Queda pendiente una revisión visual en navegador. [Inicio de la demo y reproducción de pruebas](README.md#5-arranque-y-prueba-de-la-versión-web)
+- La última ejecución completó 14 pruebas, incluidas red operativa, permisos, control de versiones, franjas solapadas, prioridad de punto, revocación de asignación y cierre de turno. Se usó PostgreSQL 16 y se aplicaron las migraciones SQL directamente. Queda por verificar el arranque automático con Flyway en este entorno. [Pruebas de integración](backend/src/test/java/com/bustrack/FlujoPlanilleroTest.java) · [Pruebas de cálculo](backend/src/test/java/com/bustrack/paso/CalculadorIntervaloTest.java)
+- Se verificó el cliente JavaScript contra la API real en un DOM de prueba. El administrador creó vehículos y configuró una ruta, un sentido, un punto, un objetivo y una asignación. La planilla mostró el objetivo del nuevo servicio asignado. Queda pendiente una revisión visual en navegador. [Inicio de la demo y reproducción de pruebas](README.md#5-arranque-y-prueba-de-la-versión-web)
 - La demo quedó detenida y se verificó que el puerto 8080 estaba libre. El flujo se puede reproducir con `admin.demo` y `planillero.demo` siguiendo el README. [Contrato de la API implementada](api.md#implementación-inicial)
 
 ### Siguiente trabajo sugerido
 
 1. Completar el arranque reproducible con Flyway y automatizar las pruebas de PostgreSQL en CI (T04–T05).
-2. Completar rutas, sentidos, relojes y vínculos (HU02) para administrar objetivos y asignaciones desde la aplicación (HU03).
-3. Implementar corrección y anulación auditadas (HU07) sobre el registro de pasos y sus pruebas existentes.
+2. Implementar corrección y anulación auditadas (HU07) sobre el registro de pasos y sus pruebas existentes.
+3. Incorporar despacho y llegadas estimadas (HU06) y preparar la operación sin conexión (HU09).
 
 ### Registro al cerrar una tarea
 
@@ -38,6 +38,8 @@ En la misma entrega, actualiza la fila del trabajo afectado y añade una entrada
 
 ### Entregas recientes
 
+- **2026-12-03 · Red operativa (HU02–HU03).** Se habilitó **Rutas y relojes** en el panel de administración. La prueba HTTP con PostgreSQL cubrió la creación de ambos sentidos, un punto común, los conflictos de versión y de vigencia, el objetivo específico y el cierre de una planilla tras vencer la asignación. Quedan por verificar Flyway y la presentación en navegador. [API de administración](api.md#administración-de-rutas-y-relojes)
+- **2026-12-03 · Ajuste visual de la demo (HU04–HU05, HU08).** Se incorporó el logo al acceso, la navegación y el icono de pestaña. Se actualizó la paleta, se adelantó el formulario de registro en la planilla y se distinguieron por color los totales del resumen. Pasaron 13 pruebas con PostgreSQL y se comprobó el flujo del cliente JavaScript con la API real. El logo respondió HTTP 200 antes de iniciar sesión. Queda pendiente revisar el diseño en navegador porque la sesión de depuración se cerró durante la prueba.
 - **2026-12-03 · Publicación de la demo (T01).** La rama `feature/bustrack-publicacion` incorpora el código, las pruebas, las migraciones y la documentación. El README de `main` se conserva como [diseño inicial](README-diseno.md). La verificación funcional de referencia es la ejecución de 13 pruebas registrada arriba. Quedan pendientes la revisión del PR, Flyway en una base vacía y la integración continua.
 - **2026-12-03 · Preparación para GitHub (T01).** Se revisó el conjunto local de código, configuración de ejemplo, migraciones, pruebas y documentación para compartirlo. Quedan pendientes la lectura de las ramas del repositorio remoto y la publicación una vez disponible el acceso a GitHub.
 - **2026-12-03 · Documentación de continuidad.** Se consolidó el estado de la demo, la última verificación y las dependencias para retomar HU02, HU03 y HU07. Se estableció el registro que acompaña cada entrega.

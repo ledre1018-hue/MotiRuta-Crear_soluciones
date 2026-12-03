@@ -4,7 +4,7 @@ Sistema de gestión y control operativo del transporte público colectivo de Cú
 
 BusTrack es el nombre de la demo web de MotiRuta. El [diseño inicial de MotiRuta](README-diseno.md) recoge el diagnóstico y la propuesta con los que empezó el proyecto.
 
-> Estado: primera versión web para pruebas locales. El planillero puede abrir y cerrar turnos, registrar pasos en línea y consultar el historial y el resumen. El administrador de empresa puede agregar, editar, desactivar y reactivar vehículos de su catálogo. Los datos del informe son históricos (aprox. 2022) y las reglas operativas requieren validación en campo.
+> Estado: versión web para pruebas locales. El planillero puede abrir y cerrar turnos, registrar pasos en línea y consultar el historial y el resumen. El administrador de empresa puede gestionar vehículos, rutas, sentidos y puntos de control, configurar intervalos objetivo y asignar planilleros. Los datos del informe son históricos (aprox. 2022) y las reglas operativas requieren validación en campo.
 
 ## 1. Objetivo y alcance
 
@@ -138,6 +138,12 @@ Si el navegador pierde la respuesta del registro, **Reintentar** usa los mismos 
 Si defines `BUSTRACK_DEMO_ADMIN_PASSWORD`, el perfil `demo` crea la cuenta `admin.demo` en la empresa ficticia. La contraseña debe tener al menos 12 caracteres y ocupar como máximo 72 bytes. Se aplica al crear la cuenta por primera vez.
 
 Ingresa como `admin.demo` y pulsa **Agregar vehículo**. Escribe la placa y el interno, y pulsa **Guardar vehículo**. La unidad aparecerá en la búsqueda de la planilla al volver a entrar como planillero. Para desactivarla o reactivarla, abre **Editar** y cambia **Estado**. Los pasos previos conservan su vínculo con el vehículo.
+
+### Configurar rutas, relojes y asignaciones
+
+Entra como `admin.demo` y abre **Rutas y relojes**. Crea una ruta y un punto de control. Selecciona la ruta, agrega un sentido y vincula el punto indicando su orden y tipo. Puedes usar el mismo punto en ida y vuelta con órdenes y distancias propios.
+
+En **Objetivos del sentido**, agrega un intervalo general o selecciona un punto vinculado para darle prioridad en su franja. En **Asignaciones**, selecciona el punto del sentido y el planillero con su vigencia. Al volver a ingresar como planillero, la planilla muestra los servicios asignados que están activos.
 
 ### Pruebas
 

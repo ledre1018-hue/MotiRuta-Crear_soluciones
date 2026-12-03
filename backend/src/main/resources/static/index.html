@@ -3,20 +3,20 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#14213c">
+    <meta name="theme-color" content="#181719">
     <title>BusTrack | Planilla de pasos</title>
+    <link rel="icon" href="/logo-bustrack.png" type="image/png">
     <link rel="stylesheet" href="/styles.css">
     <script type="module" src="/app.js"></script>
 </head>
 <body>
 <main id="login" class="login">
     <div class="login-brand">
-        <div class="brand"><span class="mark" aria-hidden="true">B</span>BusTrack</div>
+        <div class="brand"><img class="brand-logo" src="/logo-bustrack.png" alt="" width="1254" height="1254">BusTrack</div>
         <div>
             <h1>Planilla de pasos</h1>
             <p>Control operativo de vehículos por ruta y sentido.</p>
         </div>
-        <div class="route-graphic" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     </div>
     <div class="login-main">
         <form id="login-form">
@@ -33,11 +33,12 @@
 
 <div id="workspace" class="workspace" hidden>
     <aside class="sidebar">
-        <div class="brand"><span class="mark" aria-hidden="true">B</span>BusTrack</div>
+        <div class="brand"><img class="brand-logo" src="/logo-bustrack.png" alt="" width="1254" height="1254">BusTrack</div>
         <nav aria-label="Vistas de BusTrack">
             <button id="operation-tab" type="button" aria-current="page">Operación</button>
             <button id="summary-tab" type="button">Resumen del turno</button>
             <button id="catalog-tab" type="button" aria-current="page" hidden>Vehículos</button>
+            <button id="network-tab" type="button" hidden>Rutas y relojes</button>
         </nav>
         <div class="account">
             <span id="account-name"></span>
@@ -71,7 +72,7 @@
             </div>
             <div class="shift">
                 <span id="shift-status" class="badge neutral">Sin planilla</span>
-                <button id="open-shift" class="secondary" type="button">Abrir planilla</button>
+                <button id="open-shift" class="primary" type="button">Abrir planilla</button>
             </div>
         </section>
 
@@ -108,29 +109,54 @@
             </div>
         </section>
 
+        <section id="network-view" aria-label="Rutas y relojes" hidden>
+            <div class="network-grid">
+                <section class="panel">
+                    <div class="section-heading"><h2>Rutas</h2><button id="network-add-ruta" class="primary" type="button">Agregar ruta</button></div>
+                    <ul id="network-rutas" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Puntos de control</h2><button id="network-add-punto" class="primary" type="button">Agregar punto</button></div>
+                    <ul id="network-puntos" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Sentidos</h2><button id="network-add-sentido" class="primary" type="button">Agregar sentido</button></div>
+                    <div class="network-filter">
+                        <label for="network-route">Ruta</label>
+                        <select id="network-route"></select>
+                    </div>
+                    <ul id="network-sentidos" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Puntos de la ruta</h2><button id="network-add-vinculo" class="primary" type="button">Vincular punto</button></div>
+                    <div class="network-filter">
+                        <label for="network-direction">Sentido de la ruta seleccionada</label>
+                        <select id="network-direction"></select>
+                    </div>
+                    <ul id="network-vinculos" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Objetivos del sentido</h2><button id="network-add-objetivo" class="primary" type="button">Agregar objetivo</button></div>
+                    <ul id="network-objetivos" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Asignaciones</h2><button id="network-add-asignacion" class="primary" type="button">Asignar planillero</button></div>
+                    <div class="network-filter">
+                        <label for="network-link">Punto del sentido seleccionado</label>
+                        <select id="network-link"></select>
+                    </div>
+                    <ul id="network-asignaciones" class="network-list"></ul>
+                </section>
+            </div>
+        </section>
+
         <section id="operation-view" aria-label="Operación">
             <div class="metrics">
                 <div class="panel metric"><span>Intervalo objetivo</span><strong id="target">—</strong></div>
                 <div class="panel metric"><span>Último paso del servicio</span><strong id="last-pass">—</strong></div>
-                <div class="panel metric"><span>Tiempo desde el último paso</span><strong id="elapsed">—</strong></div>
+                <div class="panel metric metric-elapsed"><span>Desde el último paso</span><strong id="elapsed">—</strong></div>
             </div>
             <div class="operation-grid">
-                <section class="panel history">
-                    <div class="section-heading"><h2>Historial de pasos</h2><button id="refresh" type="button" class="secondary">Actualizar</button></div>
-                    <p id="history-empty" class="empty">Abre una planilla para empezar.</p>
-                    <div id="history-table" class="scroll" hidden>
-                        <table>
-                            <thead><tr><th scope="col">Vehículo</th><th scope="col">Hora</th><th scope="col">Intervalo real</th><th scope="col">Estado</th></tr></thead>
-                            <tbody id="history"></tbody>
-                        </table>
-                    </div>
-                    <div id="history-pages" class="pages" hidden>
-                        <button id="previous" type="button" class="secondary">Anterior</button>
-                        <span id="page-label"></span>
-                        <button id="next" type="button" class="secondary">Siguiente</button>
-                    </div>
-                </section>
-
                 <section class="panel register">
                     <h2>Registrar paso</h2>
                     <p id="registration-state" class="empty">Abre una planilla para registrar vehículos.</p>
@@ -142,6 +168,23 @@
                         <button id="register" type="button" class="primary" disabled>Registrar paso</button>
                     </form>
                 </section>
+
+                <section class="panel history">
+                    <div class="section-heading"><h2 id="history-title">Historial de pasos</h2><button id="refresh" type="button" class="secondary">Actualizar</button></div>
+                    <p id="history-empty" class="empty">Abre una planilla para empezar.</p>
+                    <div id="history-table" class="scroll" hidden>
+                        <table class="steps-table" aria-labelledby="history-title">
+                            <thead><tr><th scope="col">Vehículo</th><th scope="col">Hora</th><th scope="col">Intervalo real</th><th scope="col">Estado</th></tr></thead>
+                            <tbody id="history"></tbody>
+                        </table>
+                    </div>
+                    <div id="history-pages" class="pages" hidden>
+                        <button id="previous" type="button" class="secondary">Anterior</button>
+                        <span id="page-label"></span>
+                        <button id="next" type="button" class="secondary">Siguiente</button>
+                    </div>
+                </section>
+
             </div>
         </section>
 
@@ -211,6 +254,17 @@
         <div class="dialog-actions">
             <button id="catalog-cancel" class="secondary" type="button">Cancelar</button>
             <button id="catalog-save" class="primary" type="submit">Guardar vehículo</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="network-dialog" aria-labelledby="network-dialog-title">
+    <form id="network-form">
+        <h2 id="network-dialog-title"></h2>
+        <div id="network-fields" class="catalog-form"></div>
+        <p id="network-error" class="message error" role="alert" hidden></p>
+        <div class="dialog-actions">
+            <button id="network-cancel" class="secondary" type="button">Cancelar</button>
+            <button id="network-save" class="primary" type="submit">Guardar</button>
         </div>
     </form>
 </dialog>

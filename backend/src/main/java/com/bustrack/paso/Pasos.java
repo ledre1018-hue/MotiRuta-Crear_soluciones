@@ -52,7 +52,6 @@ class Pasos {
         bloquearUuid(1, operacion);
         bloquearUuid(2, datos.id());
         var planilla = planillas.propia(usuario, datos.planillaId(), true);
-        servicios.exigirVinculo(usuario, datos.rutaPuntoControlId(), planilla.puntoControlId(), OffsetDateTime.now(reloj));
         String hash = huella(datos);
 
         var porOperacion = jdbc.sql("""
@@ -70,6 +69,7 @@ class Pasos {
             guardarOperacion(usuario, operacion, hash, resultado.paso(), OffsetDateTime.now(reloj));
             return resultado;
         }
+        servicios.exigirVinculo(usuario, datos.rutaPuntoControlId(), planilla.puntoControlId(), OffsetDateTime.now(reloj));
         if (!planilla.estado().equals("ABIERTA")) {
             throw new ErrorApi(HttpStatus.CONFLICT, "PLANILLA_CERRADA", "La planilla está cerrada.");
         }

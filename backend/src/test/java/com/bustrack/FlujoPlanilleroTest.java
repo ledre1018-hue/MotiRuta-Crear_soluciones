@@ -114,6 +114,115 @@ class FlujoPlanilleroTest {
     }
 
     @Test
+    void administraRedConRelojEnAmbosSentidosYRespetaLaEmpresa() throws Exception {
+        actualizarCsrf();
+        post("/auth/login", Map.of("username", "admin.demo", "password", "pruebas-admin-123"), null, 200);
+        actualizarCsrf();
+        var datosRuta = Map.of("codigo", " prueba-red ", "nombre", "Ruta de pruebas", "activo", true);
+        var ruta = post("/admin/rutas", datosRuta, null, 201);
+        assertEquals("PRUEBA-RED", ruta.path("codigo").asString());
+        post("/admin/rutas", datosRuta, null, 409);
+        String rutaUrl = "/admin/rutas/" + ruta.path("id").asLong();
+        enviarCambio("PUT", rutaUrl, Map.of("codigo", "PRUEBA-RED", "nombre", "Ruta editada", "activo", true, "version", 0), 200);
+        enviarCambio("PUT", rutaUrl, Map.of("codigo", "PRUEBA-RED", "nombre", "Desactualizada", "activo", true, "version", 0), 409);
+        var ida = post(rutaUrl + "/sentidos", Map.of("sentido", "IDA"), null, 201);
+        var vuelta = post(rutaUrl + "/sentidos", Map.of("sentido", "VUELTA"), null, 201);
+        post(rutaUrl + "/sentidos", Map.of("sentido", "IDA"), null, 409);
+        assertEquals(2, get(rutaUrl + "/sentidos", 200).size());
+        var idaUrl = "/admin/sentidos/" + ida.path("id").asLong();
+        var vueltaUrl = "/admin/sentidos/" + vuelta.path("id").asLong();
+        post("/admin/puntos-control", Map.of("nombre", "Coordenadas incompletas", "latitud", 7, "activo", true), null, 400);
+        var punto = post("/admin/puntos-control", Map.of("nombre", "Reloj de pruebas", "activo", true), null, 201);
+        var datosVinculo = Map.of("puntoControlId", punto.path("id").asLong(), "orden", 1, "tipo", "RELOJ", "distanciaOrigenKm", 0);
+        var vinculo = post(idaUrl + "/vinculos", datosVinculo, null, 201);
+        var regreso = post(vueltaUrl + "/vinculos", datosVinculo, null, 201);
+        post(idaUrl + "/vinculos", datosVinculo, null, 409);
+        assertEquals(1, get(vueltaUrl + "/vinculos", 200).size());
+        String vinculoUrl = "/admin/vinculos/" + vinculo.path("id").asLong();
+        var cambio = Map.of("orden", 2, "tipo", "RELOJ", "version", 0, "activo", false);
+        assertFalse(enviarCambio("PUT", vinculoUrl, cambio, 200).path("activo").asBoolean());
+        enviarCambio("PUT", vinculoUrl, cambio, 409);
+        String puntoUrl = "/admin/puntos-control/" + punto.path("id").asLong();
+        assertTrue(enviarCambio("PUT", puntoUrl, Map.of("nombre", "Reloj editado", "activo", true, "version", 0), 200)
+                .path("editable").asBoolean());
+
+        long ajeno = jdbc.sql("""
+                WITH ajena AS (INSERT INTO empresa (nombre) VALUES ('Empresa ajena de red') RETURNING id)
+                INSERT INTO punto_control (nombre, empresa_propietaria_id)
+                SELECT 'Punto externo', id FROM ajena RETURNING id
+                """).query(Long.class).single();
+        assertFalse(get("/admin/puntos-control", 200).toString().contains("Punto externo"));
+        post(idaUrl + "/vinculos", Map.of("puntoControlId", ajeno, "orden", 4, "tipo", "RELOJ"), null, 404);
+        enviarCambio("PUT", "/admin/puntos-control/" + ajeno,
+                Map.of("nombre", "No permitido", "activo", true, "version", 0), 404);
+
+        var general = Map.<String, Object>of("segundoInicio", 0, "segundoFin", 86400,
+                "vigenciaDesde", "2026-12-03", "intervaloSeg", 360);
+        String objetivosUrl = vueltaUrl + "/objetivos";
+        post(objetivosUrl, general, null, 201);
+        post(objetivosUrl, general, null, 409);
+        var especifico = Map.<String, Object>of("segundoInicio", 0, "segundoFin", 86400, "vigenciaDesde", "2026-12-03",
+                "intervaloSeg", 420, "rutaPuntoControlId", regreso.path("id").asLong());
+        var objetivo = post(objetivosUrl, especifico, null, 201);
+        post(idaUrl + "/objetivos", especifico, null, 400);
+        assertEquals(2, get(objetivosUrl, 200).size());
+        String objetivoUrl = objetivosUrl + "/" + objetivo.path("id").asLong();
+        var datosObjetivo = new java.util.HashMap<>(especifico);
+        datosObjetivo.put("version", 0);
+        datosObjetivo.put("intervaloSeg", 450);
+        enviarCambio("PUT", objetivoUrl, datosObjetivo, 409);
+        datosObjetivo.put("intervaloSeg", 420);
+        datosObjetivo.put("vigenciaHasta", "2026-12-04");
+        assertEquals("2026-12-04", enviarCambio("PUT", objetivoUrl, datosObjetivo, 200).path("vigenciaHasta").asString());
+        enviarCambio("PUT", objetivoUrl, datosObjetivo, 409);
+        var futuro = new java.util.HashMap<>(especifico);
+        futuro.put("vigenciaDesde", "2026-12-04");
+        var siguiente = post(objetivosUrl, futuro, null, 201);
+        futuro.put("version", 0);
+        futuro.put("intervaloSeg", 450);
+        assertEquals(450, enviarCambio("PUT", objetivosUrl + "/" + siguiente.path("id").asLong(),
+                futuro, 200).path("intervaloSeg").asInt());
+
+        var planillero = get("/admin/planilleros", 200).get(0);
+        long regresoId = regreso.path("id").asLong();
+        String asignacionesUrl = "/admin/vinculos/" + regresoId + "/asignaciones";
+        var vigencia = Map.of("usuarioId", planillero.path("id").asLong(), "desde", "2026-12-03T06:00:00-05:00");
+        var asignacion = post(asignacionesUrl, vigencia, null, 201);
+        assertEquals("planillero.demo", asignacion.path("username").asString());
+        post(asignacionesUrl, vigencia, null, 409);
+        assertEquals(1, get(asignacionesUrl, 200).size());
+
+        post("/auth/login", Map.of("username", "planillero.demo", "password", "pruebas-aisladas-123"), null, 200);
+        actualizarCsrf();
+        get("/admin/rutas", 403);
+        post("/admin/rutas", datosRuta, null, 403);
+        assertEquals(420, get("/ruta-puntos-control/" + regresoId + "/estado", 200)
+                .path("intervaloObjetivoSegundos").asInt());
+        long planilla = post("/planillas", Map.of("puntoControlId", punto.path("id").asLong()), null, 201).path("id").asLong();
+        var inicioPaso = Map.of("id", UUID.randomUUID(), "planillaId", planilla,
+                "rutaPuntoControlId", regresoId, "vehiculoId", get("/vehiculos?q=001", 200).path("items").get(0).path("id").asLong(),
+                "origen", "MANUAL");
+        UUID operacion = UUID.randomUUID();
+        post("/pasos", inicioPaso, operacion, 201);
+
+        post("/auth/login", Map.of("username", "admin.demo", "password", "pruebas-admin-123"), null, 200);
+        actualizarCsrf();
+        String asignacionUrl = asignacionesUrl + "/" + asignacion.path("id").asLong();
+        var acotar = Map.of("desde", "2026-12-03T06:00:00-05:00", "hasta", "2026-12-03T06:59:00-05:00", "version", 0);
+        assertEquals(1, enviarCambio("PUT", asignacionUrl, acotar, 200).path("version").asInt());
+        enviarCambio("PUT", asignacionUrl, acotar, 409);
+        post("/auth/login", Map.of("username", "planillero.demo", "password", "pruebas-aisladas-123"), null, 200);
+        actualizarCsrf();
+        get("/ruta-puntos-control/" + regresoId + "/estado", 403);
+        post("/pasos", inicioPaso, operacion, 200);
+        var pasoSinPermiso = new java.util.HashMap<>(inicioPaso);
+        pasoSinPermiso.put("id", UUID.randomUUID());
+        post("/pasos", pasoSinPermiso, UUID.randomUUID(), 403);
+        assertEquals(planilla, get("/planillas?estado=ABIERTA", 200).path("items").get(0).path("id").asLong());
+        post("/planillas/" + planilla + "/cierre", Map.of("version", 0), null, 200);
+    }
+
+    @Test
     void abrePlanillaRegistraDosPasosYDeduplicaReintentos() throws Exception {
         var inicio = cliente.send(HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + "/")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
@@ -248,8 +357,12 @@ class FlujoPlanilleroTest {
     }
 
     private JsonNode patch(String ruta, Object datos, int estado) throws Exception {
+        return enviarCambio("PATCH", ruta, datos, estado);
+    }
+
+    private JsonNode enviarCambio(String metodo, String ruta, Object datos, int estado) throws Exception {
         var solicitud = HttpRequest.newBuilder(uri(ruta)).header("Content-Type", "application/json")
-                .header(nombreCsrf, csrf).method("PATCH", HttpRequest.BodyPublishers.ofString(json.writeValueAsString(datos)));
+                .header(nombreCsrf, csrf).method(metodo, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(datos)));
         return enviar(solicitud.build(), estado);
     }
 
