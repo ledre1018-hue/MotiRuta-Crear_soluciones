@@ -1,5 +1,6 @@
 package com.bustrack;
 
+import java.io.ByteArrayInputStream;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,13 +67,218 @@ class FlujoPlanilleroTest {
     }
 
     @Test
+    void publicaElManifiestoYLosIconosInstalablesSinSesion() throws Exception {
+        var base = URI.create("http://localhost:" + puerto);
+        var manifiesto = cliente.send(HttpRequest.newBuilder(base.resolve("/manifest.webmanifest")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, manifiesto.statusCode());
+        var iconos = json.readTree(manifiesto.body()).path("icons");
+        assertEquals(List.of("192x192", "512x512"), iconos.valueStream().map(icono -> icono.path("sizes").asString()).toList());
+
+        for (var icono : iconos) {
+            String ruta = icono.path("src").asString();
+            var respuesta = cliente.send(HttpRequest.newBuilder(base.resolve(ruta)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(200, respuesta.statusCode());
+            assertEquals("image/png", respuesta.headers().firstValue("Content-Type").orElse(""));
+            var imagen = ImageIO.read(new ByteArrayInputStream(respuesta.body()));
+            assertEquals(icono.path("sizes").asString(), imagen.getWidth() + "x" + imagen.getHeight());
+        }
+    }
+
+    @Test
     void aplicaLasMigracionesConFlywayAlArrancar() {
         var versiones = jdbc.sql("""
                 SELECT version FROM flyway_schema_history
                 WHERE success AND version IS NOT NULL
                 """).query(String.class).list();
-        assertTrue(versiones.containsAll(List.of("1", "2", "3", "4", "5", "6")),
+        assertTrue(versiones.containsAll(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9")),
                 () -> "Migraciones registradas por Flyway: " + versiones);
+    }
+
+    @Test
+    void sincronizaPasosTardiosConReintentosYConflictosPorOperacion() throws Exception {
+        reloj.instante.set(Instant.parse("2026-12-06T12:00:00Z"));
+        try {
+            verificarSincronizacion();
+        } finally {
+            reloj.instante.set(Instant.parse("2026-12-03T12:00:00Z"));
+        }
+    }
+
+    private void verificarSincronizacion() throws Exception {
+        actualizarCsrf();
+        post("/sincronizacion/operaciones", Map.of("operaciones", List.of()), null, 401);
+        post("/auth/login", Map.of("username", "admin.demo", "password", "pruebas-admin-123"), null, 200);
+        actualizarCsrf();
+        long ruta = post("/admin/rutas", Map.of("codigo", "PRUEBA-OFFLINE", "nombre", "Ruta sin conexión", "activo", true), null, 201)
+                .path("id").asLong();
+        long sentido = post("/admin/rutas/" + ruta + "/sentidos", Map.of("sentido", "IDA"), null, 201).path("id").asLong();
+        long usuario = get("/admin/planilleros", 200).get(0).path("id").asLong();
+        var punto = prepararPuntoDespacho(sentido, usuario, "Reloj sin conexión", "RELOJ", 1, 0);
+        post("/admin/sentidos/" + sentido + "/objetivos", Map.of("segundoInicio", 0, "segundoFin", 86400,
+                "vigenciaDesde", "2026-12-06", "intervaloSeg", 240), null, 201);
+        post("/auth/login", Map.of("username", "planillero.demo", "password", "pruebas-aisladas-123"), null, 200);
+        actualizarCsrf();
+
+        long planilla = post("/planillas", Map.of("puntoControlId", punto.path("puntoControlId").asLong()), null, 201)
+                .path("id").asLong();
+        var vehiculo = get("/vehiculos?q=001", 200).path("items").get(0);
+        reloj.instante.set(Instant.parse("2026-12-06T12:00:01Z"));
+        post("/pasos", registro(UUID.randomUUID(), planilla, punto, vehiculo), UUID.randomUUID(), 201);
+        reloj.instante.set(Instant.parse("2026-12-06T12:08:01Z"));
+        var siguiente = post("/pasos", registro(UUID.randomUUID(), planilla, punto, vehiculo), UUID.randomUUID(), 201);
+        assertEquals("HUECO", siguiente.path("estadoIntervalo").asString());
+        String rutaSiguiente = "/pasos/" + siguiente.path("id").asString();
+
+        UUID paso = UUID.randomUUID(), operacion = UUID.randomUUID(), rechazada = UUID.randomUUID();
+        var tardio = new java.util.HashMap<>(registro(paso, planilla, punto, vehiculo));
+        tardio.put("origen", "MANUAL_OFFLINE");
+        tardio.put("horaEvento", "2026-12-06T07:04:01-05:00");
+        tardio.put("desfaseMs", 125L);
+        var entrada = Map.of("operacionId", operacion, "tipo", "REGISTRAR_PASO", "payload", tardio);
+        var lote = Map.of("operaciones", List.of(
+                Map.of("operacionId", rechazada, "tipo", "REGISTRAR_PASO", "payload", Map.of("id", UUID.randomUUID())),
+                entrada,
+                Map.of("operacionId", UUID.randomUUID(), "dependeDe", List.of(rechazada), "tipo", "ANULAR_PASO",
+                        "payload", Map.of("pasoId", paso, "version", 0, "motivo", "Dependencia rechazada"))));
+        var resultado = post("/sincronizacion/operaciones", lote, null, 200).path("resultados");
+        assertEquals(List.of("RECHAZADA", "APLICADA", "DEPENDENCIA_PENDIENTE"),
+                resultado.valueStream().map(item -> item.path("estado").asString()).toList());
+        var incorporado = get("/pasos/" + paso, 200);
+        assertEquals("2026-12-06T12:04:01Z", incorporado.path("horaEvento").asString());
+        assertEquals("2026-12-06T12:08:01Z", incorporado.path("horaRecepcion").asString());
+        assertEquals(240, get(rutaSiguiente, 200).path("intervaloRealSegundos").asInt());
+        assertEquals("BIEN", get(rutaSiguiente, 200).path("estadoIntervalo").asString());
+
+        tardio.put("horaEvento", "2026-12-06T12:04:01Z");
+        tardio.put("desfaseMs", 500L);
+        assertEquals("YA_APLICADA", post("/sincronizacion/operaciones", Map.of("operaciones", List.of(entrada)), null, 200)
+                .path("resultados").get(0).path("estado").asString());
+        assertEquals(125L, jdbc.sql("SELECT desfase_ms FROM paso WHERE id = :id").param("id", paso).query(Long.class).single());
+        tardio.put("horaEvento", "2026-12-06T12:05:01Z");
+        assertEquals("UUID_CONFLICT", post("/sincronizacion/operaciones", Map.of("operaciones", List.of(entrada)), null, 200)
+                .path("resultados").get(0).path("codigo").asString());
+
+        UUID anular = UUID.randomUUID();
+        var anulacion = Map.of("operacionId", anular, "tipo", "ANULAR_PASO", "dependeDe", List.of(operacion),
+                "payload", Map.of("pasoId", paso, "version", 0, "motivo", "Duplicado detectado sin conexión"));
+        assertEquals("APLICADA", post("/sincronizacion/operaciones", Map.of("operaciones", List.of(anulacion)), null, 200)
+                .path("resultados").get(0).path("estado").asString());
+        assertEquals("YA_APLICADA", post("/sincronizacion/operaciones", Map.of("operaciones", List.of(anulacion)), null, 200)
+                .path("resultados").get(0).path("estado").asString());
+        assertEquals(480, get(rutaSiguiente, 200).path("intervaloRealSegundos").asInt());
+
+        post("/planillas/" + planilla + "/cierre", Map.of("version", 0), null, 200);
+        tardio.put("id", UUID.randomUUID());
+        var cerrado = Map.of("operacionId", UUID.randomUUID(), "tipo", "REGISTRAR_PASO", "payload", tardio);
+        assertEquals("PLANILLA_CERRADA", post("/sincronizacion/operaciones", Map.of("operaciones", List.of(cerrado)), null, 200)
+                .path("resultados").get(0).path("codigo").asString());
+    }
+
+    @Test
+    void registraSalidasYEstimaLlegadasConDatosDelServicio() throws Exception {
+        reloj.instante.set(Instant.parse("2026-12-05T11:59:00Z"));
+        try {
+            verificarDespacho();
+        } finally {
+            reloj.instante.set(Instant.parse("2026-12-03T12:00:00Z"));
+        }
+    }
+
+    private void verificarDespacho() throws Exception {
+        actualizarCsrf();
+        post("/auth/login", Map.of("username", "admin.demo", "password", "pruebas-admin-123"), null, 200);
+        actualizarCsrf();
+        long ruta = post("/admin/rutas", Map.of("codigo", "PRUEBA-SALIDA", "nombre", "Ruta de despacho", "activo", true), null, 201)
+                .path("id").asLong();
+        long sentido = post("/admin/rutas/" + ruta + "/sentidos", Map.of("sentido", "IDA"), null, 201).path("id").asLong();
+        long usuario = get("/admin/planilleros", 200).get(0).path("id").asLong();
+        var origen = prepararPuntoDespacho(sentido, usuario, "Despacho de pruebas", "DESPACHO", 1, 0);
+        var relojSeis = prepararPuntoDespacho(sentido, usuario, "Reloj a seis km", "RELOJ", 2, 6);
+        var relojSinDistancia = prepararPuntoDespacho(sentido, usuario, "Reloj sin distancia", "RELOJ", 3, null);
+        var relojSinVelocidad = prepararPuntoDespacho(sentido, usuario, "Reloj sin velocidad", "RELOJ", 4, 9);
+        post("/admin/sentidos/" + sentido + "/objetivos", Map.of("segundoInicio", 0, "segundoFin", 86400,
+                "vigenciaDesde", "2026-12-05", "intervaloSeg", 240, "velocidadKmh", 15), null, 201);
+        post("/admin/sentidos/" + sentido + "/objetivos", Map.of("segundoInicio", 0, "segundoFin", 86400,
+                "vigenciaDesde", "2026-12-05", "intervaloSeg", 240, "rutaPuntoControlId", relojSinVelocidad.path("id").asLong()), null, 201);
+        post("/auth/login", Map.of("username", "planillero.demo", "password", "pruebas-aisladas-123"), null, 200);
+        actualizarCsrf();
+
+        long planillaSalida = post("/planillas", Map.of("puntoControlId", origen.path("puntoControlId").asLong()), null, 201)
+                .path("id").asLong();
+        long planillaPaso = post("/planillas", Map.of("puntoControlId", relojSeis.path("puntoControlId").asLong()), null, 201)
+                .path("id").asLong();
+        reloj.instante.set(Instant.parse("2026-12-05T12:00:00Z"));
+        var vehiculos = get("/vehiculos?q=00", 200).path("items");
+        var datos = Map.of("planillaId", planillaSalida, "rutaSentidoId", sentido, "vehiculoId", vehiculos.get(0).path("id").asLong());
+        UUID operacion = UUID.randomUUID();
+        post("/viajes", Map.of("planillaId", planillaPaso, "rutaSentidoId", sentido, "vehiculoId", vehiculos.get(0).path("id").asLong()), operacion, 403);
+        var salida = post("/viajes", datos, operacion, 201);
+        long viaje = salida.path("id").asLong();
+        assertEquals("2026-12-05T12:00:00Z", salida.path("salida").asString());
+        assertEquals(salida, post("/viajes", datos, operacion, 200));
+        assertEquals("UUID_CONFLICT", post("/pasos", registro(UUID.randomUUID(), planillaPaso, relojSeis, vehiculos.get(0)), operacion, 409)
+                .path("code").asString());
+
+        String esperadas = "/ruta-puntos-control/" + relojSeis.path("id").asLong() + "/esperadas";
+        assertEquals("2026-12-05T12:24:00Z", get(esperadas, 200).path("items").get(0).path("eta").asString());
+        assertTrue(get("/ruta-puntos-control/" + relojSinDistancia.path("id").asLong() + "/esperadas", 200)
+                .path("items").get(0).path("eta").isNull());
+        assertTrue(get("/ruta-puntos-control/" + relojSinVelocidad.path("id").asLong() + "/esperadas", 200)
+                .path("items").get(0).path("eta").isNull());
+        assertEquals(0, get("/ruta-puntos-control/" + origen.path("id").asLong() + "/esperadas", 200).path("totalElements").asInt());
+        assertEquals("2026-12-05T12:04:00Z", get("/ruta-puntos-control/" + origen.path("id").asLong() + "/estado", 200)
+                .path("proximaSalidaSugerida").asString());
+
+        reloj.instante.set(Instant.parse("2026-12-05T12:24:00Z"));
+        var manual = post("/pasos", registro(UUID.randomUUID(), planillaPaso, relojSeis, vehiculos.get(0)), UUID.randomUUID(), 201);
+        assertTrue(manual.path("viajeId").isNull());
+        assertEquals(1, get(esperadas, 200).path("totalElements").asInt());
+        var asociado = new java.util.HashMap<>(registro(UUID.randomUUID(), planillaPaso, relojSeis, vehiculos.get(1)));
+        asociado.put("viajeId", viaje);
+        assertEquals("VIAJE_INCOMPATIBLE", post("/pasos", asociado, UUID.randomUUID(), 400).path("code").asString());
+        asociado.put("vehiculoId", vehiculos.get(0).path("id").asLong());
+        var paso = post("/pasos", asociado, UUID.randomUUID(), 201);
+        String pasoUrl = "/pasos/" + paso.path("id").asString();
+        assertEquals(viaje, get(pasoUrl, 200).path("viajeId").asLong());
+        assertEquals(0, get(esperadas, 200).path("totalElements").asInt());
+        assertEquals("VIAJE_INCOMPATIBLE", patch(pasoUrl, Map.of("version", 0, "horaEvento", "2026-12-05T11:59:30Z",
+                "motivo", "Antes de la salida"), UUID.randomUUID(), 400).path("code").asString());
+
+        var cambio = new java.util.HashMap<String, Object>();
+        cambio.put("version", 0);
+        cambio.put("vehiculoId", vehiculos.get(1).path("id").asLong());
+        cambio.put("motivo", "El paso corresponde a otro vehículo");
+        assertEquals("VIAJE_INCOMPATIBLE", patch(pasoUrl, cambio, UUID.randomUUID(), 400).path("code").asString());
+        cambio.put("viajeId", null);
+        assertTrue(patch(pasoUrl, cambio, UUID.randomUUID(), 200).path("viajeId").isNull());
+        assertEquals(1, get(esperadas, 200).path("totalElements").asInt());
+
+        var datosSinPlanilla = Map.of("rutaSentidoId", sentido, "vehiculoId", vehiculos.get(0).path("id").asLong());
+        UUID nuevaOperacion = UUID.randomUUID();
+        var nuevaSalida = post("/viajes", datosSinPlanilla, nuevaOperacion, 201);
+        assertEquals(planillaSalida, nuevaSalida.path("planillaId").asLong());
+        assertEquals(nuevaSalida.path("id").asLong(), get(esperadas, 200).path("items").get(0).path("viajeId").asLong());
+        assertEquals("FINALIZADO", jdbc.sql("SELECT estado FROM viaje WHERE id = :id").param("id", viaje).query(String.class).single());
+        post("/planillas/" + planillaSalida + "/cierre", Map.of("version", 0), null, 200);
+        post("/viajes", datos, UUID.randomUUID(), 409);
+        assertEquals(nuevaSalida, post("/viajes", datosSinPlanilla, nuevaOperacion, 200));
+        assertEquals(salida, post("/viajes", datos, operacion, 200));
+        post("/planillas/" + planillaPaso + "/cierre", Map.of("version", 0), null, 200);
+    }
+
+    private JsonNode prepararPuntoDespacho(long sentido, long usuario, String nombre, String tipo, int orden,
+                                          Integer distancia) throws Exception {
+        var punto = post("/admin/puntos-control", Map.of("nombre", nombre, "activo", true), null, 201);
+        var datos = new java.util.HashMap<String, Object>();
+        datos.put("puntoControlId", punto.path("id").asLong());
+        datos.put("orden", orden);
+        datos.put("tipo", tipo);
+        if (distancia != null) datos.put("distanciaOrigenKm", distancia);
+        var vinculo = post("/admin/sentidos/" + sentido + "/vinculos", datos, null, 201);
+        post("/admin/vinculos/" + vinculo.path("id").asLong() + "/asignaciones",
+                Map.of("usuarioId", usuario, "desde", "2026-12-05T06:59:00-05:00"), null, 201);
+        return vinculo;
     }
 
     @Test
@@ -234,6 +441,7 @@ class FlujoPlanilleroTest {
 
     @Test
     void abrePlanillaRegistraDosPasosYDeduplicaReintentos() throws Exception {
+        reloj.instante.set(Instant.parse("2026-12-03T12:00:00Z"));
         var inicio = cliente.send(HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + "/")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, inicio.statusCode());
@@ -338,13 +546,97 @@ class FlujoPlanilleroTest {
         double promedioIda = resumen.path("grupos").valueStream().filter(grupo -> grupo.path("sentido").asString().equals("IDA"))
                 .findFirst().orElseThrow().path("intervaloPromedioSegundos").asDouble();
         assertEquals(160.0, promedioIda);
+        verificarCambiosDePaso(planillaId, vuelta, vehiculos.get(0), segundo, otroSentido, anterior, posterior);
+        assertEquals(segundo, post("/pasos", paso2, UUID.randomUUID(), 200));
         post("/planillas/" + planillaId + "/cierre", Map.of("version", 999), null, 409);
         var cierre = post("/planillas/" + planillaId + "/cierre", Map.of("version", 0), null, 200);
         assertEquals("CERRADA", cierre.path("estado").asString());
         assertEquals(cierre, post("/planillas/" + planillaId + "/cierre", Map.of("version", 0), null, 200));
         post("/pasos", registro(UUID.randomUUID(), planillaId, ida, vehiculos.get(0)), UUID.randomUUID(), 409);
+        post("/pasos/" + posterior + "/anulaciones", Map.of("motivo", "Turno cerrado", "version", 2), UUID.randomUUID(), 409);
         assertEquals(0, get("/planillas", 200).path("totalElements").asInt());
         assertEquals(1, get("/planillas?estado=CERRADA&puntoControlId=" + relojId, 200).path("totalElements").asInt());
+    }
+
+    private void verificarCambiosDePaso(long planillaId, JsonNode vuelta, JsonNode vehiculo,
+                                       JsonNode segundo, JsonNode otroSentido, UUID anterior, UUID posterior) throws Exception {
+        reloj.instante.set(Instant.parse("2026-12-03T12:10:01Z"));
+        UUID nuevaVuelta = UUID.randomUUID();
+        var siguiente = post("/pasos", registro(nuevaVuelta, planillaId, vuelta, vehiculo), UUID.randomUUID(), 201);
+        assertEquals(421, siguiente.path("intervaloRealSegundos").asInt());
+        String ruta = "/pasos/" + segundo.path("id").asString();
+        String rutaOtro = "/pasos/" + otroSentido.path("id").asString();
+        UUID clave = UUID.randomUUID();
+        var cambio = Map.of("rutaPuntoControlId", vuelta.path("id").asLong(), "vehiculoId", vehiculo.path("id").asLong(),
+                "motivo", "Se digitó el sentido y el vehículo equivocados", "version", 0);
+        patch(ruta, Map.of("motivo", "", "version", 0), clave, 400);
+        patch(ruta, Map.of("rutaPuntoControlId", 999999, "motivo", "Otro reloj", "version", 0), clave, 403);
+        patch(ruta, Map.of("horaEvento", "2026-12-03T12:20:00Z", "motivo", "Hora futura", "version", 0), clave, 400);
+        var solicitud = solicitudCambio("PATCH", ruta, cambio, clave);
+        var primera = cliente.sendAsync(solicitud, HttpResponse.BodyHandlers.ofString());
+        var segunda = cliente.sendAsync(solicitud, HttpResponse.BodyHandlers.ofString());
+        CompletableFuture.allOf(primera, segunda).join();
+        assertEquals(200, primera.join().statusCode(), () -> primera.join().body());
+        assertEquals(200, segunda.join().statusCode(), () -> segunda.join().body());
+        var movido = json.readTree(primera.join().body());
+        assertEquals(movido, json.readTree(segunda.join().body()));
+        assertEquals(vuelta.path("id").asLong(), movido.path("rutaPuntoControlId").asLong());
+        assertEquals(vehiculo.path("id").asLong(), movido.path("vehiculoId").asLong());
+        assertEquals(480, movido.path("intervaloObjetivoSegundos").asInt());
+        assertEquals(61, movido.path("intervaloRealSegundos").asInt());
+        assertEquals(480, get("/pasos/" + anterior, 200).path("intervaloRealSegundos").asInt());
+        assertEquals(360, get("/pasos/" + nuevaVuelta, 200).path("intervaloRealSegundos").asInt());
+        assertEquals(movido, patch(ruta, cambio, clave, 200));
+        assertEquals("UUID_CONFLICT", patch(ruta, Map.of("motivo", "Otra carga", "version", 0), clave, 409).path("code").asString());
+        assertEquals("VERSION_CONFLICT", patch(ruta, cambio, UUID.randomUUID(), 409).path("code").asString());
+
+        var ajuste = patch("/pasos/" + posterior, Map.of("horaEvento", "2026-12-03T07:09:01-05:00",
+                "motivo", "Hora incorrecta", "version", 1), UUID.randomUUID(), 200);
+        assertEquals("2026-12-03T12:09:01Z", ajuste.path("horaEvento").asString());
+        assertEquals(60, ajuste.path("intervaloRealSegundos").asInt());
+
+        UUID operacionAnular = UUID.randomUUID();
+        var motivo = Map.of("motivo", "Paso duplicado", "version", 0);
+        var anulado = post(rutaOtro + "/anulaciones", motivo, operacionAnular, 200);
+        assertEquals("ANULADO", anulado.path("estado").asString());
+        assertEquals(anulado, post(rutaOtro + "/anulaciones", motivo, operacionAnular, 200));
+        post(rutaOtro + "/anulaciones", Map.of("motivo", "Ya anulado", "version", 1), UUID.randomUUID(), 409);
+        var sinReferencia = get(ruta, 200);
+        assertTrue(sinReferencia.path("intervaloRealSegundos").isNull());
+        assertEquals("SIN_REFERENCIA", sinReferencia.path("estadoIntervalo").asString());
+        assertEquals(2, sinReferencia.path("version").asInt());
+        var resumen = get("/planillas/" + planillaId + "/resumen", 200);
+        assertEquals(5, resumen.path("totalPasosValidos").asInt());
+        assertEquals(1, resumen.path("anulados").asInt());
+        get(ruta + "/auditoria", 403);
+
+        post("/auth/login", Map.of("username", "admin.demo", "password", "pruebas-admin-123"), null, 200);
+        actualizarCsrf();
+        var eventos = get(ruta + "/auditoria?size=1", 200);
+        assertEquals(2, eventos.path("totalElements").asInt());
+        assertEquals("RECALCULO", eventos.path("items").get(0).path("tipo").asString());
+        var correccion = get(ruta + "/auditoria?size=1&page=1", 200).path("items").get(0);
+        assertEquals("CORRECCION", correccion.path("tipo").asString());
+        assertEquals(cambio.get("motivo"), correccion.path("motivo").asString());
+        assertEquals("planillero.demo", correccion.path("username").asString());
+        assertEquals(segundo.path("rutaPuntoControlId").asLong(), correccion.path("datosAntes").path("ruta_punto_control_id").asLong());
+        assertEquals(vuelta.path("id").asLong(), correccion.path("datosDespues").path("ruta_punto_control_id").asLong());
+        var eventoAnulacion = get(rutaOtro + "/auditoria", 200).path("items").get(0);
+        assertEquals("ANULACION", eventoAnulacion.path("tipo").asString());
+        assertEquals("ANULADO", eventoAnulacion.path("datosDespues").path("estado").asString());
+        patch(ruta, cambio, UUID.randomUUID(), 403);
+
+        jdbc.sql("""
+                WITH otra AS (INSERT INTO empresa (nombre) VALUES ('Empresa ajena de auditoría') RETURNING id)
+                INSERT INTO usuario (empresa_id, username, password_hash, rol)
+                SELECT otra.id, 'admin.auditoria.ajena', u.password_hash, u.rol FROM otra CROSS JOIN usuario u
+                WHERE u.username = 'admin.demo'
+                """).update();
+        post("/auth/login", Map.of("username", "admin.auditoria.ajena", "password", "pruebas-admin-123"), null, 200);
+        actualizarCsrf();
+        get(ruta + "/auditoria", 404);
+        post("/auth/login", Map.of("username", "planillero.demo", "password", "pruebas-aisladas-123"), null, 200);
+        actualizarCsrf();
     }
 
     private Map<String, Object> registro(UUID id, long planilla, JsonNode vinculo, JsonNode vehiculo) {
@@ -370,15 +662,21 @@ class FlujoPlanilleroTest {
         return enviarCambio("PATCH", ruta, datos, estado);
     }
 
+    private JsonNode patch(String ruta, Object datos, UUID operacion, int estado) throws Exception {
+        return enviar(solicitudCambio("PATCH", ruta, datos, operacion), estado);
+    }
+
     private JsonNode enviarCambio(String metodo, String ruta, Object datos, int estado) throws Exception {
-        var solicitud = HttpRequest.newBuilder(uri(ruta)).header("Content-Type", "application/json")
-                .header(nombreCsrf, csrf).method(metodo, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(datos)));
-        return enviar(solicitud.build(), estado);
+        return enviar(solicitudCambio(metodo, ruta, datos, null), estado);
     }
 
     private HttpRequest solicitudPost(String ruta, Object datos, UUID operacion) {
+        return solicitudCambio("POST", ruta, datos, operacion);
+    }
+
+    private HttpRequest solicitudCambio(String metodo, String ruta, Object datos, UUID operacion) {
         var solicitud = HttpRequest.newBuilder(uri(ruta)).header("Content-Type", "application/json")
-                .header(nombreCsrf, csrf).POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(datos)));
+                .header(nombreCsrf, csrf).method(metodo, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(datos)));
         if (operacion != null) {
             solicitud.header("Idempotency-Key", operacion.toString());
         }

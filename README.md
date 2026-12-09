@@ -145,11 +145,53 @@ Entra como `admin.demo` y abre **Rutas y relojes**. Crea una ruta y un punto de 
 
 En **Objetivos del sentido**, agrega un intervalo general o selecciona un punto vinculado para darle prioridad en su franja. En **Asignaciones**, selecciona el punto del sentido y el planillero con su vigencia. Al volver a ingresar como planillero, la planilla muestra los servicios asignados que están activos.
 
+### Corregir o anular un paso
+
+En una planilla abierta, abre **Detalle** en el historial. Puedes corregir el vehículo, la fecha y hora en Bogotá o el servicio dentro del mismo reloj. Escribe el motivo y guarda. Si necesitas anular, selecciona **Anular**, escribe el motivo y confirma. El paso queda visible como anulado y el resumen lo cuenta aparte.
+
+Para revisar la trazabilidad, copia el identificador del paso desde **Detalle**. Entra como administrador de la misma empresa, abre **Auditoría** y consulta ese identificador. Cada evento muestra el responsable, el motivo y los datos antes y después.
+
+### Registrar salidas y consultar llegadas estimadas
+
+En **Rutas y relojes**, crea un vínculo de tipo `DESPACHO` con distancia de origen `0` y un reloj posterior del mismo sentido, con su orden y distancia en kilómetros. Agrega una velocidad a la configuración vigente del sentido o del reloj de destino y asigna al planillero a ambos servicios.
+
+Abre la planilla del despacho, busca el vehículo y pulsa **Registrar salida**. La aplicación toma la hora del servidor. En el reloj posterior, **Vehículos esperados** muestra los viajes activos que todavía no tienen un paso válido allí. La lista muestra **Sin estimación** cuando faltan la distancia o la velocidad. Selecciona un viaje de la lista para registrar el paso asociado, o busca el vehículo por placa o número interno para registrar un paso sin viaje.
+
+### Trabajar sin conexión
+
+Abre BusTrack desde HTTPS o `localhost`, inicia sesión como planillero y abre la planilla en línea. Antes de cerrar la pestaña o probar el modo avión, espera a que **Sincronización** indique **Planilla lista para reabrir sin conexión**. El mismo navegador conserva la aplicación, los vehículos activos y los datos de la última vista consultada. La copia operativa local puede usarse hasta 24 horas desde la última actualización en línea.
+
+Si pierdes la señal, busca el vehículo en el catálogo local y registra el paso. Una confirmación local lo deja **pendiente de validar**. También puedes corregir o anular los pasos previamente consultados. La cola se conserva al recargar o cerrar el navegador. Cuando vuelva la conexión, abre BusTrack para sincronizar de forma automática. Si la sesión expiró, ingresa con la misma cuenta. Si hay un conflicto, su fila conserva el motivo y permite reintentar o descartar el registro local.
+
+La apertura, el despacho y el cierre requieren conexión. Solo se puede cerrar la planilla cuando sus operaciones locales pendientes o en conflicto se han resuelto.
+
 ### Pruebas
 
 Ejecuta `.\mvnw.cmd verify` en Windows o `sh ./mvnw verify` en Linux/macOS desde `backend/`. Para incluir las pruebas de integración, configura `BUSTRACK_TEST_DB_URL`, `BUSTRACK_TEST_DB_USER` y `BUSTRACK_TEST_DB_PASSWORD` con una base de pruebas vacía por ejecución. Flyway aplica las migraciones al arrancar Spring Boot. Las pruebas usan el perfil `demo` y escriben datos en esa base. Si `BUSTRACK_TEST_DB_URL` no está definida, Maven ejecuta solo las pruebas unitarias.
 
 El [workflow de GitHub Actions](.github/workflows/backend.yml) dispone una base PostgreSQL 16 nueva para cada ejecución y usa Java 21 para compilar, ejecutar las pruebas y empaquetar el backend en cada pull request y cada push a `main`.
+
+### Ensayo previo al piloto HU10
+
+Ensaya primero con las cuentas y vehículos ficticios de la demo. Para el piloto en campo, confirma con la empresa la ruta, el reloj, el turno, los participantes y el entorno HTTPS. Acuerda con el responsable de la base la frecuencia de respaldo y los objetivos de recuperación antes de usar datos reales.
+
+| Caso | Acción | Evidencia esperada |
+|---|---|---|
+| Instalación y modo avión | En un teléfono, abre la planilla en HTTPS, espera a ver **Planilla lista para reabrir sin conexión**, instala la PWA y activa modo avión. Registra un paso, cierra la aplicación y vuelve a abrirla. | El paso sigue pendiente con la misma hora. Al reconectar e iniciar sesión si hace falta, aparece una sola vez en el historial. |
+| Dos clientes | En la demo, deja un paso pendiente sin red en un dispositivo y cierra la misma planilla desde el segundo. Reconecta el primero. | El primer dispositivo conserva el paso local y muestra el conflicto por cierre. El historial confirmado conserva los pasos que el servidor aceptó. |
+| Uso en el reloj y al sol | Pide al planillero que busque un vehículo, registre el paso y lea la clasificación con una mano. | El planillero identifica el estado sin depender solo del color. Se anotan problemas de lectura y pulsaciones equivocadas. |
+| Acceso y auditoría | Comprueba con cuentas de ensayo un vínculo asignado y otro fuera de alcance. Corrige o anula un paso propio y consulta su auditoría como administrador. | La operación fuera de alcance se rechaza. La auditoría conserva motivo, responsable y estados anterior y posterior. |
+| Respaldo y restauración | Restaura una copia de PostgreSQL 16 en una base vacía y apunta una instancia de prueba de BusTrack a ella. | Flyway valida las migraciones y la API devuelve el mismo historial, resumen y auditoría del turno elegido. |
+
+Para el ensayo de restauración, ejecuta los comandos de PostgreSQL sobre el entorno de prueba y configura `PGHOST`, `PGPORT` y `PGUSER` para la conexión. Sustituye `bustrack_demo` por el nombre de la base de origen. Usa el directorio `backend/target` generado por Maven.
+
+```powershell
+pg_dump -Fc --no-owner --no-privileges -f backend/target/bustrack-piloto.dump bustrack_demo
+createdb bustrack_validacion
+pg_restore --single-transaction --no-owner --no-privileges -d bustrack_validacion backend/target/bustrack-piloto.dump
+```
+
+Arranca el backend restaurado con `DB_URL` apuntando a `bustrack_validacion`. Verifica el historial, el resumen y la auditoría del mismo turno. Registra en el acta la fecha, el navegador y dispositivo, el caso, el resultado, la evidencia e incidentes, y los acuerdos con la empresa. Completa el ensayo de recuperación antes del piloto en campo.
 
 ## 6. Modelo de datos inicial
 

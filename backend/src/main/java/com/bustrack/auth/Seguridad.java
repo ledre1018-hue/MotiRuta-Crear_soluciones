@@ -46,7 +46,7 @@ class Seguridad {
                             ObjectMapper json) throws Exception {
         http.authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/index.html", "/app.js", "/api.js", "/catalogo.js", "/styles.css", "/logo-bustrack.png",
-                                "/red.js",
+                                "/red.js", "/offline.js", "/sw.js", "/manifest.webmanifest", "/icono-192.png", "/icono-512.png",
                                 "/api/v1/auth/csrf", "/api/v1/auth/login", "/error").permitAll()
                         .anyRequest().authenticated())
                 .securityContext(context -> context.securityContextRepository(sesiones))

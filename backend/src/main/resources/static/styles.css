@@ -114,6 +114,8 @@ td .plate { display: block; color: var(--muted); font-size: .875rem; }
 .register { padding: 1.12rem; }
 .register h2 { margin-bottom: 1.05rem; }
 .register .primary { width: 100%; margin-top: 1rem; }
+.operations-panel { margin-top: 1.2rem; }
+.check-field input { width: 1rem; min-height: auto; vertical-align: middle; }
 .search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
 .vehicles { display: grid; gap: .46rem; }
 .vehicles button { display: flex; justify-content: space-between; align-items: center; gap: .45rem; text-align: left; }
@@ -132,10 +134,24 @@ td .plate { display: block; color: var(--muted); font-size: .875rem; }
 .success { color: #146044; background: #eaf9f2; border-color: #b7e8d5; }
 .pending { display: flex; justify-content: space-between; align-items: center; gap: .7rem; color: #764507; background: #fff6e1; border-color: #f3d696; }
 .pending p { font-size: .875rem; }
+.sync-queue { margin-bottom: 1.2rem; }
+.sync-queue .message { margin: 0 1rem .75rem; padding: 0; border: 0; color: var(--muted); }
+.sync-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
 dialog { color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.3rem; width: min(92vw, 26rem); }
 dialog::backdrop { background: #181719a0; }
 dialog p { margin: .75rem 0 1.15rem; color: var(--muted); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+.steps-table .step-detail { display: block; padding: .2rem 0; border: 0; background: transparent; color: var(--ink); text-decoration: underline; }
+#step-fields { min-width: 0; padding: 0; border: 0; margin: .8rem 0; }
+#step-fields label { margin-top: .6rem; }
+#step-dialog .dialog-actions { margin-top: .9rem; }
+#step-dialog .message { margin: .7rem 0; }
+.audit-search { align-items: end; }
+.audit-search .field { flex: 1; max-width: 25rem; }
+.audit-events { list-style: none; margin: 0; padding: 0 1rem; overflow-wrap: anywhere; }
+.audit-events li { border-top: 1px solid var(--line); padding: .85rem 0; }
+.audit-events summary { cursor: pointer; }
+.audit-events pre { max-height: 16rem; overflow: auto; padding: .7rem; background: #f8f7f8; }
 .catalog-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(115px, .45fr) auto; align-items: end; gap: .7rem; padding: 0 1rem 1rem; }
 .catalog-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: .9rem 0 1rem; }
 #vehicle-dialog .message { color: #8c2634; margin: 0 0 .75rem; }

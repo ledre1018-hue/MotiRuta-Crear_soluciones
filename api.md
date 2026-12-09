@@ -10,6 +10,9 @@ Versión 0.1 · Base `/api/v1`. JSON UTF-8, instantes ISO 8601 UTC e intervalos 
 - Para editar, envía `version` y los campos que cambian. Para desactivar o reactivar envía `activo`. Para borrar un valor opcional, usa una cadena vacía para `tipo` o `0` para `capacidad` y `anio`. Un duplicado o una versión obsoleta devuelve `409`. Los vehículos desactivados se consultan con `GET /vehiculos?activo=false` y conservan sus pasos previos.
 - `POST /pasos` acepta el origen `MANUAL` con hora inmediata del servidor. Requiere los UUID de paso y operación. El historial se consulta con `GET /pasos?planillaId=...` o `GET /pasos/{id}`. La clasificación usa la duración exacta y el valor entero de la respuesta muestra los segundos completos.
 - `GET /pasos?planillaId=...&rutaPuntoControlId=...` filtra el historial por servicio. El listado incluye `placa` y `numeroInterno`. `GET /ruta-puntos-control/{id}/estado` devuelve la hora del servidor, el último paso válido y el objetivo vigente del servicio asignado.
+- `POST /viajes` registra una salida desde una planilla de despacho abierta. `GET /ruta-puntos-control/{id}/esperadas` lista los viajes activos pendientes de paso en un reloj posterior. El registro de pasos acepta un `viajeId` opcional.
+- `PATCH /pasos/{id}` corrige vehículo, hora o vínculo. `POST /pasos/{id}/anulaciones` anula un paso. Ambas rutas requieren motivo, versión e `Idempotency-Key`. `GET /pasos/{id}/auditoria` lista los cambios para el administrador de la empresa del paso.
+- `POST /sincronizacion/operaciones` acepta lotes de registros, correcciones y anulaciones. Devuelve el resultado de cada operación con su UUID.
 - `GET /planillas/{id}/resumen` devuelve los totales de la planilla propia y los agrupa por ruta y sentido. `POST /planillas/{id}/cierre` recibe `version` y devuelve la planilla cerrada. Un reintento con la versión usada para cerrarla devuelve esa misma planilla. Para recuperar un turno, el listado acepta `estado=ABIERTA` o `estado=CERRADA` y el filtro opcional `puntoControlId`.
 - Las demás rutas y variantes de los ejemplos forman parte del contrato propuesto.
 
@@ -68,7 +71,7 @@ Valores ilustrativos, no programación real. `horaFin` admite 24:00 con parser e
 | POST /planillas | puntoControlId | 201 planilla abierta | P |
 | GET /planillas/{id} | — | 200 planilla | A/P |
 | GET /planillas?estado=ABIERTA | filtros | 200 página | A/P |
-| POST /viajes | vehiculoId,rutaSentidoId | 201 viaje con salida servidor | P autorizado en despacho |
+| POST /viajes | vehiculoId,rutaSentidoId,planillaId? | 201 viaje con salida del servidor / 200 reintento | P autorizado en despacho |
 | GET /pasos | planillaId?,rutaPuntoControlId?,desde?,hasta? | 200 página autorizada | A/P |
 | POST /pasos | registro descrito abajo | 201 / 200 reintento | P |
 | GET /pasos/{id} | — | 200 paso | A/P |
@@ -89,7 +92,7 @@ Idempotency-Key: e9a3b093-f731-43ad-98bb-8fa22c6c0012
 ```json
 {"id":"97a1a8cf-f40c-4d84-8a23-46f326a1a001","planillaId":15,"rutaPuntoControlId":8,"vehiculoId":214,"viajeId":null,"origen":"MANUAL"}
 ```
-Online inmediato omite horaEvento. Si se edita hora, incluir horaEvento y motivoHora. Para offline usar MANUAL_OFFLINE, horaEvento y desfaseMs si se conoce. El interno/placa se busca primero en GET /vehiculos?q=214; enviar vehiculoId real, no confundir con número interno.
+El registro inmediato usa `MANUAL` y omite `horaEvento` y `desfaseMs`. Un registro sin conexión usa `MANUAL_OFFLINE`, incluye `horaEvento` con la hora del dispositivo y admite `desfaseMs` como dato informativo. La hora debe corresponder al turno abierto y ser anterior o igual a la recepción. La corrección de una hora ya registrada usa `PATCH` con motivo.
 
 ```json
 {"id":"97a1a8cf-f40c-4d84-8a23-46f326a1a001","planillaId":15,"rutaPuntoControlId":8,"vehiculoId":214,"viajeId":null,"horaEvento":"2026-12-03T12:42:00Z","horaRecepcion":"2026-12-03T12:42:00Z","intervaloRealSegundos":240,"intervaloObjetivoSegundos":240,"estadoIntervalo":"BIEN","estado":"VALIDO","version":0}
@@ -100,7 +103,11 @@ Online inmediato omite horaEvento. Si se edita hora, incluir horaEvento y motivo
 ```json
 {"vehiculoId":213,"motivo":"Número interno digitado incorrectamente","version":0}
 ```
-PATCH acepta solo vehiculoId, rutaPuntoControlId, horaEvento, viajeId (null explícito desvincula), motivo y version. Ausencia de campo conserva valor. El servidor valida origen/destino, recalcula y audita. `POST /pasos/{id}/anulaciones` recibe `{ "motivo":"Registro duplicado", "version":1 }`. Usar Idempotency-Key en mutaciones que puedan reintentarse; nunca eliminar físicamente.
+Los campos editables son `vehiculoId`, `rutaPuntoControlId`, `horaEvento` y `viajeId`. Omitir un campo conserva su valor. Usa `"viajeId":null` para desvincular un viaje de forma explícita. El vínculo destino debe estar asignado al planillero y pertenecer al mismo reloj. Indica la hora con zona horaria y dentro del turno abierto.
+
+`POST /pasos/{id}/anulaciones` recibe `{ "motivo":"Registro duplicado", "version":1 }` y conserva el paso con estado `ANULADO`. Ambas operaciones requieren el encabezado `Idempotency-Key` con un UUID. Repetir la misma clave y carga devuelve el resultado original. Una versión obsoleta devuelve `409 VERSION_CONFLICT`. Consulta `GET /pasos/{id}` para recuperar el estado actual.
+
+`GET /pasos/{id}/auditoria` admite `page` y `size`. Cada evento contiene `id`, `tipo`, `motivo`, `usuarioId`, `username`, `fecha`, `datosAntes` y `datosDespues`. Los dos estados conservan los nombres de columna del registro histórico. Un paso fuera de la empresa devuelve `404`.
 
 ### 3.3 Resumen
 ```json
@@ -108,17 +115,25 @@ PATCH acepta solo vehiculoId, rutaPuntoControlId, horaEvento, viajeId (null expl
 ```
 Media ilustrativa para intervalos 480,60,240 segundos. Cierre requiere conexión, cola local vacía, versión y confirmación. El servidor no conoce operaciones que nunca recibió.
 
-## 4. Sincronización offline
-MVP: abrir planilla y descargar catálogos online antes del turno. Registrar pasos offline sobre esa planilla; correcciones sobre pasos ya sincronizados pueden entrar a cola con versión. Apertura/despacho offline quedan como ampliación pendiente. No cerrar definitivamente offline.
+### 3.4 Despacho y esperadas
 
-`POST /sincronizacion/operaciones` procesa un lote ordenado, cada operación en transacción independiente. Límite inicial propuesto 50 operaciones. Si una dependencia falla, marcar DEPENDENCIA_PENDIENTE. El cliente conserva UUID y carga en reintentos.
+`POST /viajes` requiere una planilla abierta en un vínculo `DESPACHO` del sentido indicado y asignado al planillero, un vehículo activo de su empresa y un UUID en `Idempotency-Key`. Si solo hay una planilla elegible, puedes omitir `planillaId`. La hora de salida se toma del servidor. Una nueva salida finaliza el viaje activo anterior del mismo vehículo. `GET /ruta-puntos-control/{id}/estado` devuelve también `ultimaSalida` y `proximaSalidaSugerida` en el despacho, con valores nulos cuando faltan datos.
+
+`GET /ruta-puntos-control/{id}/esperadas` admite `page` y `size`. Cada elemento devuelve `viajeId`, `vehiculoId`, `placa`, `numeroInterno`, `salida` y `eta`. Incluye viajes activos del mismo sentido sin paso válido en ese punto, posterior al despacho. La `eta` se calcula con la diferencia entre las distancias del punto y del despacho, y con la velocidad vigente al salir en hora de Bogotá. Una configuración específica del punto prevalece sobre la general. Si faltan datos, `eta` es `null`. La lista ordena primero por ETA y luego por salida.
+
+Al registrar o corregir un paso asociado, el viaje debe corresponder al vehículo y al sentido. La hora del paso debe estar dentro del viaje. Un paso sin viaje sigue entrando en el cálculo de intervalos.
+
+## 4. Sincronización offline
+El planillero abre la planilla y descarga el catálogo en línea. Puede registrar pasos sin conexión sobre ese turno y encolar correcciones y anulaciones de pasos ya consultados, con su versión. La apertura, el despacho y el cierre requieren conexión.
+
+`POST /sincronizacion/operaciones` procesa hasta 50 operaciones por lote en el orden recibido, cada una en su propia transacción. Si una dependencia está pendiente, devuelve `DEPENDENCIA_PENDIENTE`. El cliente conserva UUID y carga en reintentos.
 ```json
 {"operaciones":[{"operacionId":"e9a3b093-f731-43ad-98bb-8fa22c6c0012","tipo":"REGISTRAR_PASO","dependeDe":[],"payload":{"id":"97a1a8cf-f40c-4d84-8a23-46f326a1a001","planillaId":15,"rutaPuntoControlId":8,"vehiculoId":214,"origen":"MANUAL_OFFLINE","horaEvento":"2026-12-03T12:42:00Z"}}]}
 ```
 ```json
 {"resultados":[{"operacionId":"e9a3b093-f731-43ad-98bb-8fa22c6c0012","estado":"APLICADA","codigoHttp":201,"recursoId":"97a1a8cf-f40c-4d84-8a23-46f326a1a001"}]}
 ```
-Estados: APLICADA, YA_APLICADA, CONFLICTO, RECHAZADA, DEPENDENCIA_PENDIENTE. Lote válido devuelve 200 aun con conflictos individuales; error de autenticación o formato global devuelve 401/400. CORREGIR_PASO y ANULAR_PASO incluyen pasoId y version. Reconsultar afectados tras sincronizar. Reintento de fallos transitorios; conflictos permanentes requieren intervención. El hash de payload excluye metadatos de transporte variables, pero incluye tipo y datos semánticos.
+Los estados son `APLICADA`, `YA_APLICADA`, `CONFLICTO`, `RECHAZADA` y `DEPENDENCIA_PENDIENTE`. Un lote válido devuelve 200 con `codigo` y `detalle` en las operaciones que requieren revisión. Los errores de autenticación o formato global devuelven 401 o 400. Para `CORREGIR_PASO` y `ANULAR_PASO`, incluye `pasoId` y `version` en `payload`. La hora del evento es parte de la carga semántica. El desfase y el cambio de zona horaria que conserva el mismo instante no cambian la idempotencia.
 
 ## 5. Errores
 Formato `application/problem+json`:

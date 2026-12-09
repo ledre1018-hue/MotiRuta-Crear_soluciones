@@ -8,5 +8,5 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 record RegistroPaso(@NotNull UUID id, @NotNull @Positive Long planillaId, @NotNull @Positive Long rutaPuntoControlId,
-                    @NotNull @Positive Long vehiculoId, @NotNull @Pattern(regexp = "MANUAL") String origen,
-                    @Null Long viajeId, @Null OffsetDateTime horaEvento, @Null String motivoHora, @Null Long desfaseMs) {}
+                    @NotNull @Positive Long vehiculoId, @NotNull @Pattern(regexp = "MANUAL|MANUAL_OFFLINE") String origen,
+                    @Positive Long viajeId, OffsetDateTime horaEvento, @Null String motivoHora, Long desfaseMs) {}

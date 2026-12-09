@@ -6,6 +6,8 @@
     <meta name="theme-color" content="#181719">
     <title>BusTrack | Planilla de pasos</title>
     <link rel="icon" href="/logo-bustrack.png" type="image/png">
+    <link rel="apple-touch-icon" href="/icono-192.png">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="stylesheet" href="/styles.css">
     <script type="module" src="/app.js"></script>
 </head>
@@ -39,6 +41,7 @@
             <button id="summary-tab" type="button">Resumen del turno</button>
             <button id="catalog-tab" type="button" aria-current="page" hidden>Vehículos</button>
             <button id="network-tab" type="button" hidden>Rutas y relojes</button>
+            <button id="audit-tab" type="button" hidden>Auditoría</button>
         </nav>
         <div class="account">
             <span id="account-name"></span>
@@ -56,9 +59,17 @@
         </header>
         <div id="workspace-error" class="message error" role="alert" hidden></div>
         <div id="workspace-notice" class="message success" role="status" hidden></div>
-        <section id="pending" class="message pending" aria-label="Registro por confirmar" hidden>
-            <div><strong>Registro por confirmar</strong><p>Reintenta el envío antes de cerrar el turno.</p></div>
+        <section id="pending" class="message pending" aria-labelledby="pending-title" hidden>
+            <div><strong id="pending-title">Registro por confirmar</strong><p>Reintenta el envío antes de cerrar el turno.</p></div>
             <button id="retry" type="button" class="secondary">Reintentar</button>
+        </section>
+        <section id="sync-queue" class="panel history sync-queue" aria-labelledby="sync-title" hidden>
+            <div class="section-heading">
+                <h2 id="sync-title">Sincronización</h2>
+                <button id="sync-now" type="button" class="secondary">Sincronizar</button>
+            </div>
+            <p id="sync-status" class="message" role="status"></p>
+            <ul id="sync-items" class="network-list"></ul>
         </section>
 
         <section id="service-panel" class="panel service" aria-label="Servicio y turno">
@@ -150,6 +161,23 @@
             </div>
         </section>
 
+        <section id="audit-view" class="panel history" aria-label="Auditoría de pasos" hidden>
+            <form id="audit-form" class="section-heading audit-search">
+                <div class="field">
+                    <label for="audit-id">Identificador del paso</label>
+                    <input id="audit-id" required maxlength="36" pattern="[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}" autocomplete="off" spellcheck="false">
+                </div>
+                <button id="audit-search" class="secondary" type="submit">Consultar</button>
+            </form>
+            <p id="audit-empty" class="empty" role="status" hidden></p>
+            <ol id="audit-events" class="audit-events"></ol>
+            <div id="audit-pages" class="pages" hidden>
+                <button id="audit-previous" class="secondary" type="button">Anterior</button>
+                <span id="audit-page-label"></span>
+                <button id="audit-next" class="secondary" type="button">Siguiente</button>
+            </div>
+        </section>
+
         <section id="operation-view" aria-label="Operación">
             <div class="metrics">
                 <div class="panel metric"><span>Intervalo objetivo</span><strong id="target">—</strong></div>
@@ -165,6 +193,7 @@
                         <div class="search"><input id="vehicle-search" type="search" autocomplete="off" maxlength="40"><button class="secondary" id="search-button" type="submit">Buscar</button></div>
                         <p id="search-status" class="muted" role="status">Busca un vehículo para seleccionarlo.</p>
                         <div id="vehicles" class="vehicles" aria-label="Resultados de vehículos"></div>
+                        <button id="dispatch" type="button" class="primary" hidden>Registrar salida</button>
                         <button id="register" type="button" class="primary" disabled>Registrar paso</button>
                     </form>
                 </section>
@@ -186,6 +215,25 @@
                 </section>
 
             </div>
+            <section id="expected" class="panel history operations-panel" aria-labelledby="expected-title" hidden>
+                <div class="section-heading"><h2 id="expected-title">Vehículos esperados</h2></div>
+                <p id="expected-empty" class="empty" role="status" hidden>No hay viajes por registrar en este punto.</p>
+                <div id="expected-table" class="scroll" hidden>
+                    <table>
+                        <thead><tr><th scope="col">Vehículo</th><th scope="col">Salida</th><th scope="col">Llegada estimada</th><th scope="col">Paso</th></tr></thead>
+                        <tbody id="expected-rows"></tbody>
+                    </table>
+                </div>
+                <div id="expected-pages" class="pages" hidden>
+                    <button id="expected-previous" type="button" class="secondary">Anterior</button>
+                    <span id="expected-page-label"></span>
+                    <button id="expected-next" type="button" class="secondary">Siguiente</button>
+                </div>
+            </section>
+            <section id="dispatch-times" class="panel operations-panel section-heading" aria-label="Horario orientativo de despacho" hidden>
+                <div><p class="muted">Última salida</p><strong id="last-departure">—</strong></div>
+                <div><p class="muted">Próxima salida sugerida</p><strong id="suggested-departure">—</strong></div>
+            </section>
         </section>
 
         <section id="summary-view" aria-label="Resumen del turno" hidden>
@@ -206,6 +254,50 @@
         </section>
     </main>
 </div>
+
+<dialog id="step-dialog" aria-labelledby="step-title">
+    <form id="step-form">
+        <h2 id="step-title">Detalle del paso</h2>
+        <p id="step-current"></p>
+        <div class="field">
+            <label for="step-id">Identificador para auditoría</label>
+            <input id="step-id" readonly>
+        </div>
+        <div id="step-edit" hidden>
+            <fieldset id="step-fields">
+                <label for="step-action">Operación</label>
+                <select id="step-action">
+                    <option value="correct">Corregir</option>
+                    <option value="cancel">Anular</option>
+                </select>
+                <div id="step-correction">
+                    <label for="step-service">Ruta y sentido</label>
+                    <select id="step-service"></select>
+                    <label for="step-time">Fecha y hora en Bogotá</label>
+                    <input id="step-time" type="datetime-local" step="1">
+                    <label for="step-vehicle-query">Cambiar vehículo por placa o interno</label>
+                    <div class="search">
+                        <input id="step-vehicle-query" type="search" maxlength="40" autocomplete="off">
+                        <button id="step-vehicle-search" type="button" class="secondary">Buscar</button>
+                    </div>
+                    <label for="step-vehicle">Vehículo</label>
+                    <select id="step-vehicle"></select>
+                    <label id="step-trip" class="check-field" hidden>
+                        <input id="step-remove-trip" type="checkbox"> Desvincular viaje del paso
+                    </label>
+                </div>
+                <p id="step-confirmation" hidden>El paso seguirá visible como anulado y se recalculará el intervalo del siguiente vehículo.</p>
+                <label for="step-reason">Motivo</label>
+                <input id="step-reason" maxlength="500" required>
+            </fieldset>
+        </div>
+        <p id="step-error" class="message error" role="alert" hidden></p>
+        <div class="dialog-actions">
+            <button id="step-close" class="secondary" type="button">Volver</button>
+            <button id="step-save" class="primary" type="submit" hidden>Guardar corrección</button>
+        </div>
+    </form>
+</dialog>
 
 <dialog id="close-dialog" aria-labelledby="close-title">
     <form method="dialog">
