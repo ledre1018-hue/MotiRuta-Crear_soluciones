@@ -65,6 +65,16 @@ class FlujoPlanilleroTest {
     }
 
     @Test
+    void aplicaLasMigracionesConFlywayAlArrancar() {
+        var versiones = jdbc.sql("""
+                SELECT version FROM flyway_schema_history
+                WHERE success AND version IS NOT NULL
+                """).query(String.class).list();
+        assertTrue(versiones.containsAll(List.of("1", "2", "3", "4", "5", "6")),
+                () -> "Migraciones registradas por Flyway: " + versiones);
+    }
+
+    @Test
     void administraVehiculosConPermisosVersionYValidacionDeEmpresa() throws Exception {
         var datos = Map.of("placa", " test-031 ", "numeroInterno", "0031", "tipo", "Bus",
                 "capacidad", 30, "anio", 2024);

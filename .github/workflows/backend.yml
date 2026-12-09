@@ -1,0 +1,45 @@
+name: Backend
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Java 21 y PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: bustrack_test
+          POSTGRES_USER: bustrack_test
+          POSTGRES_PASSWORD: bustrack_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U bustrack_test -d bustrack_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Migrar la base, ejecutar las pruebas y empaquetar
+        working-directory: backend
+        env:
+          BUSTRACK_TEST_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports[5432] }}/bustrack_test
+          BUSTRACK_TEST_DB_USER: bustrack_test
+          BUSTRACK_TEST_DB_PASSWORD: bustrack_ci
+        run: sh ./mvnw --batch-mode --no-transfer-progress verify

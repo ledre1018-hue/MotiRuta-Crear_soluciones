@@ -147,7 +147,9 @@ En **Objetivos del sentido**, agrega un intervalo general o selecciona un punto 
 
 ### Pruebas
 
-Ejecuta `.\mvnw.cmd test` en Windows o `sh ./mvnw test` en Linux/macOS desde `backend/`. Para incluir la prueba HTTP contra PostgreSQL, configura `BUSTRACK_TEST_DB_URL`, `BUSTRACK_TEST_DB_USER` y `BUSTRACK_TEST_DB_PASSWORD` con una base de pruebas vacía. La prueba ejecuta el perfil `demo` y persiste su escenario.
+Ejecuta `.\mvnw.cmd verify` en Windows o `sh ./mvnw verify` en Linux/macOS desde `backend/`. Para incluir las pruebas de integración, configura `BUSTRACK_TEST_DB_URL`, `BUSTRACK_TEST_DB_USER` y `BUSTRACK_TEST_DB_PASSWORD` con una base de pruebas vacía por ejecución. Flyway aplica las migraciones al arrancar Spring Boot. Las pruebas usan el perfil `demo` y escriben datos en esa base. Si `BUSTRACK_TEST_DB_URL` no está definida, Maven ejecuta solo las pruebas unitarias.
+
+El [workflow de GitHub Actions](.github/workflows/backend.yml) dispone una base PostgreSQL 16 nueva para cada ejecución y usa Java 21 para compilar, ejecutar las pruebas y empaquetar el backend en cada pull request y cada push a `main`.
 
 ## 6. Modelo de datos inicial
 
