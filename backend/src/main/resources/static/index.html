@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#181719">
+    <title>BusTrack | Planilla de pasos</title>
+    <link rel="icon" href="/logo-bustrack.png" type="image/png">
+    <link rel="apple-touch-icon" href="/icono-192.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+</head>
+<body>
+<main id="login" class="login">
+    <div class="login-brand">
+        <div class="brand"><img class="brand-logo" src="/logo-bustrack.png" alt="" width="1254" height="1254">BusTrack</div>
+        <div>
+            <h1>Planilla de pasos</h1>
+            <p>Control operativo de vehículos por ruta y sentido.</p>
+        </div>
+    </div>
+    <div class="login-main">
+        <form id="login-form">
+            <h2>Iniciar sesión</h2>
+            <label for="username">Usuario</label>
+            <input id="username" name="username" autocomplete="username" required maxlength="80">
+            <label for="password">Contraseña</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="72">
+            <button class="primary" type="submit">Ingresar</button>
+            <p id="login-error" class="message error" role="alert" hidden></p>
+        </form>
+    </div>
+</main>
+
+<div id="workspace" class="workspace" hidden>
+    <aside class="sidebar">
+        <div class="brand"><img class="brand-logo" src="/logo-bustrack.png" alt="" width="1254" height="1254">BusTrack</div>
+        <nav aria-label="Vistas de BusTrack">
+            <button id="operation-tab" type="button" aria-current="page">Operación</button>
+            <button id="summary-tab" type="button">Resumen del turno</button>
+            <button id="catalog-tab" type="button" aria-current="page" hidden>Vehículos</button>
+            <button id="network-tab" type="button" hidden>Rutas y relojes</button>
+            <button id="audit-tab" type="button" hidden>Auditoría</button>
+        </nav>
+        <div class="account">
+            <span id="account-name"></span>
+            <button id="logout" class="quiet" type="button">Salir</button>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="heading">
+            <div>
+                <p id="today" class="date"></p>
+                <h1 id="page-title">Planilla de pasos</h1>
+            </div>
+            <span id="connection" class="connection"></span>
+        </header>
+        <div id="workspace-error" class="message error" role="alert" hidden></div>
+        <div id="workspace-notice" class="message success" role="status" hidden></div>
+        <section id="pending" class="message pending" aria-labelledby="pending-title" hidden>
+            <div><strong id="pending-title">Registro por confirmar</strong><p>Reintenta el envío antes de cerrar el turno.</p></div>
+            <button id="retry" type="button" class="secondary">Reintentar</button>
+        </section>
+        <section id="sync-queue" class="panel history sync-queue" aria-labelledby="sync-title" hidden>
+            <div class="section-heading">
+                <h2 id="sync-title">Sincronización</h2>
+                <button id="sync-now" type="button" class="secondary">Sincronizar</button>
+            </div>
+            <p id="sync-status" class="message" role="status"></p>
+            <ul id="sync-items" class="network-list"></ul>
+        </section>
+
+        <section id="service-panel" class="panel service" aria-label="Servicio y turno">
+            <div class="field">
+                <label for="control-point">Punto de control</label>
+                <select id="control-point"></select>
+            </div>
+            <div class="field">
+                <label for="service">Ruta y sentido</label>
+                <select id="service"></select>
+            </div>
+            <div class="shift">
+                <span id="shift-status" class="badge neutral">Sin planilla</span>
+                <button id="open-shift" class="primary" type="button">Abrir planilla</button>
+            </div>
+        </section>
+
+        <section id="catalog-view" class="panel history" aria-label="Catálogo de vehículos" hidden>
+            <div class="section-heading">
+                <h2>Vehículos de la empresa</h2>
+                <button id="catalog-add" class="primary" type="button">Agregar vehículo</button>
+            </div>
+            <form id="catalog-search-form" class="catalog-filters">
+                <div class="field">
+                    <label for="catalog-query">Placa o número interno</label>
+                    <input id="catalog-query" type="search" maxlength="40" autocomplete="off">
+                </div>
+                <div class="field">
+                    <label for="catalog-status">Estado</label>
+                    <select id="catalog-status">
+                        <option value="true">Activos</option>
+                        <option value="false">Inactivos</option>
+                    </select>
+                </div>
+                <button id="catalog-search" class="secondary" type="submit">Buscar</button>
+            </form>
+            <p id="catalog-empty" class="empty" hidden>No hay vehículos para esta búsqueda.</p>
+            <div id="catalog-table" class="scroll" hidden>
+                <table>
+                    <thead><tr><th scope="col">Placa</th><th scope="col">Interno</th><th scope="col">Tipo</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
+                    <tbody id="catalog-rows"></tbody>
+                </table>
+            </div>
+            <div id="catalog-pages" class="pages" hidden>
+                <button id="catalog-previous" class="secondary" type="button">Anterior</button>
+                <span id="catalog-page-label"></span>
+                <button id="catalog-next" class="secondary" type="button">Siguiente</button>
+            </div>
+        </section>
+
+        <section id="network-view" aria-label="Rutas y relojes" hidden>
+            <div class="network-grid">
+                <section class="panel">
+                    <div class="section-heading"><h2>Rutas</h2><button id="network-add-ruta" class="primary" type="button">Agregar ruta</button></div>
+                    <ul id="network-rutas" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Puntos de control</h2><button id="network-add-punto" class="primary" type="button">Agregar punto</button></div>
+                    <ul id="network-puntos" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Sentidos</h2><button id="network-add-sentido" class="primary" type="button">Agregar sentido</button></div>
+                    <div class="network-filter">
+                        <label for="network-route">Ruta</label>
+                        <select id="network-route"></select>
+                    </div>
+                    <ul id="network-sentidos" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Puntos de la ruta</h2><button id="network-add-vinculo" class="primary" type="button">Vincular punto</button></div>
+                    <div class="network-filter">
+                        <label for="network-direction">Sentido de la ruta seleccionada</label>
+                        <select id="network-direction"></select>
+                    </div>
+                    <ul id="network-vinculos" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Objetivos del sentido</h2><button id="network-add-objetivo" class="primary" type="button">Agregar objetivo</button></div>
+                    <ul id="network-objetivos" class="network-list"></ul>
+                </section>
+                <section class="panel">
+                    <div class="section-heading"><h2>Asignaciones</h2><button id="network-add-asignacion" class="primary" type="button">Asignar planillero</button></div>
+                    <div class="network-filter">
+                        <label for="network-link">Punto del sentido seleccionado</label>
+                        <select id="network-link"></select>
+                    </div>
+                    <ul id="network-asignaciones" class="network-list"></ul>
+                </section>
+            </div>
+        </section>
+
+        <section id="audit-view" class="panel history" aria-label="Auditoría de pasos" hidden>
+            <form id="audit-form" class="section-heading audit-search">
+                <div class="field">
+                    <label for="audit-id">Identificador del paso</label>
+                    <input id="audit-id" required maxlength="36" pattern="[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}" autocomplete="off" spellcheck="false">
+                </div>
+                <button id="audit-search" class="secondary" type="submit">Consultar</button>
+            </form>
+            <p id="audit-empty" class="empty" role="status" hidden></p>
+            <ol id="audit-events" class="audit-events"></ol>
+            <div id="audit-pages" class="pages" hidden>
+                <button id="audit-previous" class="secondary" type="button">Anterior</button>
+                <span id="audit-page-label"></span>
+                <button id="audit-next" class="secondary" type="button">Siguiente</button>
+            </div>
+        </section>
+
+        <section id="operation-view" aria-label="Operación">
+            <div class="metrics">
+                <div class="panel metric"><span>Intervalo objetivo</span><strong id="target">—</strong></div>
+                <div class="panel metric"><span>Último paso del servicio</span><strong id="last-pass">—</strong></div>
+                <div class="panel metric metric-elapsed"><span>Desde el último paso</span><strong id="elapsed">—</strong></div>
+            </div>
+            <div class="operation-grid">
+                <section class="panel register">
+                    <h2>Registrar paso</h2>
+                    <p id="registration-state" class="empty">Abre una planilla para registrar vehículos.</p>
+                    <form id="registration-form" hidden>
+                        <label for="vehicle-search">Placa o número interno</label>
+                        <div class="search"><input id="vehicle-search" type="search" autocomplete="off" maxlength="40"><button class="secondary" id="search-button" type="submit">Buscar</button></div>
+                        <p id="search-status" class="muted" role="status">Busca un vehículo para seleccionarlo.</p>
+                        <div id="vehicles" class="vehicles" aria-label="Resultados de vehículos"></div>
+                        <button id="dispatch" type="button" class="primary" hidden>Registrar salida</button>
+                        <button id="register" type="button" class="primary" disabled>Registrar paso</button>
+                    </form>
+                </section>
+
+                <section class="panel history">
+                    <div class="section-heading"><h2 id="history-title">Historial de pasos</h2><button id="refresh" type="button" class="secondary">Actualizar</button></div>
+                    <p id="history-empty" class="empty">Abre una planilla para empezar.</p>
+                    <div id="history-table" class="scroll" hidden>
+                        <table class="steps-table" aria-labelledby="history-title">
+                            <thead><tr><th scope="col">Vehículo</th><th scope="col">Hora</th><th scope="col">Intervalo real</th><th scope="col">Estado</th></tr></thead>
+                            <tbody id="history"></tbody>
+                        </table>
+                    </div>
+                    <div id="history-pages" class="pages" hidden>
+                        <button id="previous" type="button" class="secondary">Anterior</button>
+                        <span id="page-label"></span>
+                        <button id="next" type="button" class="secondary">Siguiente</button>
+                    </div>
+                </section>
+
+            </div>
+            <section id="expected" class="panel history operations-panel" aria-labelledby="expected-title" hidden>
+                <div class="section-heading"><h2 id="expected-title">Vehículos esperados</h2></div>
+                <p id="expected-empty" class="empty" role="status" hidden>No hay viajes por registrar en este punto.</p>
+                <div id="expected-table" class="scroll" hidden>
+                    <table>
+                        <thead><tr><th scope="col">Vehículo</th><th scope="col">Salida</th><th scope="col">Llegada estimada</th><th scope="col">Paso</th></tr></thead>
+                        <tbody id="expected-rows"></tbody>
+                    </table>
+                </div>
+                <div id="expected-pages" class="pages" hidden>
+                    <button id="expected-previous" type="button" class="secondary">Anterior</button>
+                    <span id="expected-page-label"></span>
+                    <button id="expected-next" type="button" class="secondary">Siguiente</button>
+                </div>
+            </section>
+            <section id="dispatch-times" class="panel operations-panel section-heading" aria-label="Horario orientativo de despacho" hidden>
+                <div><p class="muted">Última salida</p><strong id="last-departure">—</strong></div>
+                <div><p class="muted">Próxima salida sugerida</p><strong id="suggested-departure">—</strong></div>
+            </section>
+        </section>
+
+        <section id="summary-view" aria-label="Resumen del turno" hidden>
+            <p id="summary-empty" class="panel empty">Abre una planilla para consultar el resumen.</p>
+            <div id="summary-content" hidden>
+                <div id="summary-metrics" class="metrics summary-metrics"></div>
+                <section class="panel history">
+                    <div class="section-heading"><h2>Pasos por ruta y sentido</h2><button id="close-shift" type="button" class="secondary danger">Cerrar planilla</button></div>
+                    <p id="summary-table-empty" class="empty">La planilla todavía no tiene pasos.</p>
+                    <div class="scroll" id="summary-table" hidden>
+                        <table>
+                            <thead><tr><th scope="col">Ruta y sentido</th><th scope="col">Válidos</th><th scope="col">Bien</th><th scope="col">Muy juntos</th><th scope="col">Huecos</th><th scope="col">Sin referencia</th><th scope="col">Promedio</th></tr></thead>
+                            <tbody id="summary-rows"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </section>
+    </main>
+</div>
+
+<dialog id="step-dialog" aria-labelledby="step-title">
+    <form id="step-form">
+        <h2 id="step-title">Detalle del paso</h2>
+        <p id="step-current"></p>
+        <div class="field">
+            <label for="step-id">Identificador para auditoría</label>
+            <input id="step-id" readonly>
+        </div>
+        <div id="step-edit" hidden>
+            <fieldset id="step-fields">
+                <label for="step-action">Operación</label>
+                <select id="step-action">
+                    <option value="correct">Corregir</option>
+                    <option value="cancel">Anular</option>
+                </select>
+                <div id="step-correction">
+                    <label for="step-service">Ruta y sentido</label>
+                    <select id="step-service"></select>
+                    <label for="step-time">Fecha y hora en Bogotá</label>
+                    <input id="step-time" type="datetime-local" step="1">
+                    <label for="step-vehicle-query">Cambiar vehículo por placa o interno</label>
+                    <div class="search">
+                        <input id="step-vehicle-query" type="search" maxlength="40" autocomplete="off">
+                        <button id="step-vehicle-search" type="button" class="secondary">Buscar</button>
+                    </div>
+                    <label for="step-vehicle">Vehículo</label>
+                    <select id="step-vehicle"></select>
+                    <label id="step-trip" class="check-field" hidden>
+                        <input id="step-remove-trip" type="checkbox"> Desvincular viaje del paso
+                    </label>
+                </div>
+                <p id="step-confirmation" hidden>El paso seguirá visible como anulado y se recalculará el intervalo del siguiente vehículo.</p>
+                <label for="step-reason">Motivo</label>
+                <input id="step-reason" maxlength="500" required>
+            </fieldset>
+        </div>
+        <p id="step-error" class="message error" role="alert" hidden></p>
+        <div class="dialog-actions">
+            <button id="step-close" class="secondary" type="button">Volver</button>
+            <button id="step-save" class="primary" type="submit" hidden>Guardar corrección</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="close-dialog" aria-labelledby="close-title">
+    <form method="dialog">
+        <h2 id="close-title">Cerrar planilla</h2>
+        <p>El turno quedará cerrado y sus pasos podrán consultarse en el resumen.</p>
+        <div class="dialog-actions">
+            <button value="cancel" class="secondary" autofocus>Volver</button>
+            <button value="close" class="primary">Confirmar cierre</button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="vehicle-dialog" aria-labelledby="catalog-dialog-title">
+    <form id="catalog-vehicle-form">
+        <h2 id="catalog-dialog-title">Agregar vehículo</h2>
+        <div class="catalog-form">
+            <div class="field">
+                <label for="catalog-plate">Placa</label>
+                <input id="catalog-plate" required autofocus maxlength="40" autocapitalize="characters" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="catalog-number">Número interno</label>
+                <input id="catalog-number" required maxlength="20" autocomplete="off">
+            </div>
+            <div class="field">
+                <label for="catalog-type">Tipo (opcional)</label>
+                <input id="catalog-type" maxlength="20">
+            </div>
+            <div class="field">
+                <label for="catalog-capacity">Capacidad (opcional)</label>
+                <input id="catalog-capacity" type="number" step="1" min="1">
+            </div>
+            <div class="field">
+                <label for="catalog-year">Año (opcional)</label>
+                <input id="catalog-year" type="number" step="1" min="1" max="9999">
+            </div>
+            <div id="catalog-active-field" class="field">
+                <label for="catalog-active">Estado</label>
+                <select id="catalog-active">
+                    <option value="true">Activo</option>
+                    <option value="false">Inactivo</option>
+                </select>
+            </div>
+        </div>
+        <p id="catalog-error" class="message error" role="alert" hidden></p>
+        <div class="dialog-actions">
+            <button id="catalog-cancel" class="secondary" type="button">Cancelar</button>
+            <button id="catalog-save" class="primary" type="submit">Guardar vehículo</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="network-dialog" aria-labelledby="network-dialog-title">
+    <form id="network-form">
+        <h2 id="network-dialog-title"></h2>
+        <div id="network-fields" class="catalog-form"></div>
+        <p id="network-error" class="message error" role="alert" hidden></p>
+        <div class="dialog-actions">
+            <button id="network-cancel" class="secondary" type="button">Cancelar</button>
+            <button id="network-save" class="primary" type="submit">Guardar</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

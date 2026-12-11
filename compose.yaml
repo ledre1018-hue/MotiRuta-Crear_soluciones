@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: bustrack
+      POSTGRES_USER: bustrack
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - bustrack_pgdata:/var/lib/postgresql/data
+
+volumes:
+  bustrack_pgdata:
