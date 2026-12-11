@@ -4,14 +4,14 @@ Versión 0.1 · Los sprints son bloques de entrega. P0 imprescindible, P1 import
 
 ## Estado para continuar
 
-Última actualización: 2026-12-09.
+Última actualización: 2026-12-11.
 
 La versión de demostración sirve una interfaz web desde Spring Boot y usa PostgreSQL 16. El administrador gestiona vehículos, rutas, relojes, objetivos y asignaciones. El planillero registra pasos durante un turno en línea. La interfaz actual usa HTML, CSS y JavaScript.
 
 | Trabajo | Estado | Disponible y pendiente |
 |---|---|---|
-| T01–T05 · Fundamentos | Parcial | Flyway aplica nueve migraciones al arrancar sobre PostgreSQL 16 vacío. El workflow de CI está listo en la copia local. Quedan publicarlo, comprobar su primera ejecución, abrir el PR inicial y validar el proceso con planilleros. |
-| HU01 · Acceso y permisos | Base operativa | Inicio y cierre de sesión, BCrypt, CSRF y acceso según empresa, rol y asignación. Falta la gestión de cuentas y el aprovisionamiento de administradores fuera del perfil `demo`. |
+| T01–T05 · Fundamentos | En revisión | Flyway aplica nueve migraciones al arrancar sobre PostgreSQL 16 vacío. El workflow de CI usa Java 21 y PostgreSQL 16. Quedan la revisión de la entrega y la validación del proceso con planilleros. |
+| HU01 · Acceso y permisos | Implementado | Inicio y cierre de sesión, BCrypt, CSRF y acceso según empresa, rol y asignación. El operador técnico puede crear cuentas, restablecer contraseñas y desactivar cuentas desde la terminal. Los cambios revocan el acceso de sesiones abiertas y se protege al último administrador activo. |
 | HU02 · Catálogos | Implementado | Alta, consulta, edición, desactivación y reactivación de vehículos, rutas, sentidos, puntos de control y vínculos. Los puntos compartidos se consultan y vinculan dentro del alcance de la empresa. |
 | HU03 · Objetivos y asignaciones | Implementado | El administrador configura franjas y vigencias por sentido o punto y asigna planilleros activos a los vínculos. Se validan solapamientos y versiones. La planilla usa la asignación vigente y la prioridad de punto sobre sentido. |
 | HU04–HU05 · Planilla y pasos | Flujo en línea implementado | Apertura de turno, búsqueda por placa o interno, registro manual con hora del servidor, historial, cálculo de intervalos y reintentos sin duplicar. Se incorporó el logo y se ajustaron la planilla y el historial para pantallas estrechas. Queda probar la experiencia visual y táctil en móvil. |
@@ -23,14 +23,14 @@ La versión de demostración sirve una interfaz web desde Spring Boot y usa Post
 
 ### Verificación y punto de partida
 
-- La última ejecución local de Maven `verify` compiló para Java 21 usando JDK 23, aplicó V1–V9 con Flyway sobre PostgreSQL 16.10 vacío, completó 18 pruebas sin omisiones y empaquetó el backend. Las pruebas incluyen la descarga pública del manifiesto y sus iconos, sincronización tardía, reintentos, conflictos, despacho, auditoría, permisos, versiones y cierre de turno. [Pruebas de integración](backend/src/test/java/com/bustrack/FlujoPlanilleroTest.java) · [Pruebas de cálculo](backend/src/test/java/com/bustrack/paso/CalculadorIntervaloTest.java)
+- La última ejecución local de Maven `verify` compiló para Java 21 usando JDK 23, aplicó V1–V9 con Flyway sobre PostgreSQL 16 vacío, completó 19 pruebas sin omisiones y empaquetó el backend. Las pruebas incluyen revocación de sesiones, descarga pública del manifiesto y sus iconos, sincronización tardía, reintentos, conflictos, despacho, auditoría, permisos, versiones y cierre de turno. [Pruebas de integración](backend/src/test/java/com/bustrack/FlujoPlanilleroTest.java) · [Pruebas de cálculo](backend/src/test/java/com/bustrack/paso/CalculadorIntervaloTest.java)
 - Se verificó el cliente JavaScript contra la API real en un DOM de prueba. El administrador creó vehículos y configuró una ruta, un sentido, un punto, un objetivo y una asignación. La planilla mostró el objetivo del nuevo servicio asignado. Queda pendiente una revisión visual en navegador. [Inicio de la demo y reproducción de pruebas](README.md#5-arranque-y-prueba-de-la-versión-web)
 - La demo quedó detenida y se verificó que el puerto 8080 estaba libre. El flujo se puede reproducir con `admin.demo` y `planillero.demo` siguiendo el README. [Contrato de la API implementada](api.md#implementación-inicial)
 
 ### Siguiente trabajo sugerido
 
 1. Validar la PWA en navegador y dispositivo real, incluido reinicio en modo avión, y preparar el piloto (HU10).
-2. Publicar los cambios, abrir el PR inicial (T01) y comprobar la primera ejecución en GitHub Actions (T05).
+2. Revisar el PR de entrega (T01) y consultar su ejecución de GitHub Actions (T05) en la pestaña de comprobaciones.
 
 ### Registro al cerrar una tarea
 
@@ -38,6 +38,8 @@ En la misma entrega, actualiza la fila del trabajo afectado y añade una entrada
 
 ### Entregas recientes
 
+- **2026-12-11 · Gestión de cuentas (HU01).** Se completaron la desactivación y el restablecimiento por NIT y usuario. Maven verificó que la API rechaza sesiones anteriores a un cambio de contraseña o a una desactivación. La validación de la PWA en un teléfono real y el piloto siguen pendientes. [Operación de cuentas](README.md#desactivar-cuentas-y-restablecer-contraseñas)
+- **2026-12-09 · Alta de cuentas para el piloto (HU01).** El operador técnico puede aprovisionar cuentas fuera del perfil `demo` mediante el comando `aprovisionar`. El comando usa BCrypt y alta transaccional. Se probó en PostgreSQL el primer administrador, el planillero, el rechazo de duplicados y el acceso por rol. La gestión posterior de cuentas queda pendiente. [Instrucciones de alta](README.md#crear-cuentas-para-un-entorno-sin-demo)
 - **2026-12-09 · Preparación de la PWA (HU10).** Se añadieron los iconos de instalación y se distingue entre catálogo guardado y planilla lista para reabrir sin señal. La confirmación requiere una copia vigente del turno y un service worker que controle la página. Pasaron 18 pruebas. Chrome volvió a cerrarse por permisos en este entorno. Queda el ensayo en un teléfono real. [Ensayo previo al piloto](README.md#ensayo-previo-al-piloto-hu10)
 - **2026-12-09 · Preparación del piloto (HU10).** Se restauró un respaldo ficticio en PostgreSQL 16. El backend arrancó y Flyway validó las nueve migraciones. Coincidieron el historial y el resumen por API, y los registros de pasos, auditoría y operaciones de sincronización en la base. Quedan las pruebas de dispositivo y el piloto autorizado. [Ensayo previo al piloto](README.md#ensayo-previo-al-piloto-hu10)
 - **2026-12-09 · Operación sin conexión (HU09).** Se añadió la PWA, el catálogo local y la cola de operaciones en IndexedDB. El servidor conserva la hora del paso offline y recalcula los intervalos afectados. Pasaron 17 pruebas con PostgreSQL 16. La interfaz, con DOM e IndexedDB simulados y API real, recuperó la cola al reiniciar, pidió una nueva sesión tras expirar, sincronizó y mostró el conflicto causado por el cierre del turno. Chrome falló al iniciar en este entorno por permisos. Quedan la comprobación de instalación y persistencia en un navegador real y el piloto. [Guía de uso](README.md#trabajar-sin-conexión) · [API](api.md#4-sincronización-offline)

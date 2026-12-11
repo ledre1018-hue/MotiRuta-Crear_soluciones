@@ -3,6 +3,7 @@ package com.bustrack.auth;
 import com.bustrack.shared.ErrorApi;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -11,7 +12,6 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,8 +29,7 @@ class Seguridad {
     @Bean
     AuthenticationManager autenticador(Usuarios usuarios, PasswordEncoder codificador) {
         var proveedor = new DaoAuthenticationProvider(username -> usuarios.buscar(username)
-                .map(c -> User.withUsername(c.identidad().username()).password(c.passwordHash())
-                        .roles(c.identidad().rol()).build())
+                .map(Usuarios.CuentaAutenticada::new)
                 .orElseThrow(() -> new UsernameNotFoundException("Credenciales inválidas")));
         proveedor.setPasswordEncoder(codificador);
         return new ProviderManager(proveedor);
@@ -42,6 +41,7 @@ class Seguridad {
     }
 
     @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     SecurityFilterChain api(HttpSecurity http, HttpSessionSecurityContextRepository sesiones,
                             ObjectMapper json) throws Exception {
         http.authorizeHttpRequests(auth -> auth

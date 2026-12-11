@@ -25,6 +25,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -54,6 +55,9 @@ class FlujoPlanilleroTest {
 
     @Autowired
     ObjectMapper json;
+
+    @Autowired
+    PasswordEncoder codificador;
 
     private final HttpClient cliente = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
     private String nombreCsrf;
@@ -93,6 +97,39 @@ class FlujoPlanilleroTest {
                 """).query(String.class).list();
         assertTrue(versiones.containsAll(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9")),
                 () -> "Migraciones registradas por Flyway: " + versiones);
+    }
+
+    @Test
+    void revocaLaSesionAlCambiarLaVersionDeLaCuenta() throws Exception {
+        String usuario = "revision.sesion";
+        var original = Map.of("username", usuario, "password", "clave original de prueba");
+        var renovada = Map.of("username", usuario, "password", "clave renovada de prueba");
+        jdbc.sql("""
+                INSERT INTO usuario (empresa_id, username, password_hash, rol)
+                SELECT empresa_id, :usuario, :hash, 'PLANILLERO' FROM usuario WHERE username = 'planillero.demo'
+                """).param("usuario", usuario).param("hash", codificador.encode(original.get("password"))).update();
+        try {
+            actualizarCsrf();
+            post("/auth/login", original, null, 200);
+            get("/auth/me", 200);
+
+            jdbc.sql("UPDATE usuario SET password_hash = :hash, version = version + 1 WHERE username = :usuario")
+                    .param("hash", codificador.encode(renovada.get("password"))).param("usuario", usuario).update();
+            get("/auth/me", 401);
+            get("/vehiculos", 401);
+            actualizarCsrf();
+            post("/auth/login", original, null, 401);
+            post("/auth/login", renovada, null, 200);
+            get("/auth/me", 200);
+
+            jdbc.sql("UPDATE usuario SET activo = false, version = version + 1 WHERE username = :usuario")
+                    .param("usuario", usuario).update();
+            get("/auth/me", 401);
+            actualizarCsrf();
+            post("/auth/login", renovada, null, 401);
+        } finally {
+            jdbc.sql("DELETE FROM usuario WHERE username = :usuario").param("usuario", usuario).update();
+        }
     }
 
     @Test

@@ -171,6 +171,35 @@ Ejecuta `.\mvnw.cmd verify` en Windows o `sh ./mvnw verify` en Linux/macOS desde
 
 El [workflow de GitHub Actions](.github/workflows/backend.yml) dispone una base PostgreSQL 16 nueva para cada ejecución y usa Java 21 para compilar, ejecutar las pruebas y empaquetar el backend en cada pull request y cada push a `main`.
 
+### Crear cuentas para un entorno sin demo
+
+Un operador técnico con acceso autorizado a la base puede ejecutar `aprovisionar` desde la raíz. Configura `DB_URL`, `DB_USER` y `DB_PASSWORD` para el entorno elegido y desactiva el perfil `demo`. El comando aplica las migraciones pendientes, pide y confirma la contraseña sin mostrarla, y termina después de guardar la cuenta.
+
+Para crear una empresa nueva con su primer administrador, indica el nombre y el NIT autorizado. Los siguientes valores son ilustrativos.
+
+```powershell
+java -jar backend/target/backend-0.1.0-SNAPSHOT.jar aprovisionar '--nit=PILOTO-FICTICIO' '--empresa=Empresa de ensayo' '--usuario=admin.piloto' '--rol=ADMIN_EMPRESA'
+```
+
+Para añadir un planillero a la empresa activa, usa el mismo NIT y omite `--empresa`.
+
+```powershell
+java -jar backend/target/backend-0.1.0-SNAPSHOT.jar aprovisionar '--nit=PILOTO-FICTICIO' '--usuario=planillero.piloto' '--rol=PLANILLERO'
+```
+
+La contraseña requiere al menos 12 caracteres y ocupa hasta 72 bytes. Para automatización, `--password-stdin` permite leer una línea UTF-8 desde una entrada protegida. El alta rechaza usuarios existentes y deja intacta su contraseña. Después de arrancar el servidor, el administrador asigna los servicios del planillero en **Rutas y relojes**.
+
+### Desactivar cuentas y restablecer contraseñas
+
+El operador técnico usa el mismo entorno que para el alta. Indica el NIT y el usuario de la cuenta. El restablecimiento pide la nueva contraseña con las mismas reglas del alta y admite `--password-stdin`.
+
+```powershell
+java -jar backend/target/backend-0.1.0-SNAPSHOT.jar aprovisionar --accion=restablecer '--nit=PILOTO-FICTICIO' '--usuario=planillero.piloto'
+java -jar backend/target/backend-0.1.0-SNAPSHOT.jar aprovisionar --accion=desactivar '--nit=PILOTO-FICTICIO' '--usuario=planillero.piloto'
+```
+
+Ambas operaciones revocan el acceso por sesiones abiertas en la siguiente solicitud a la API. El restablecimiento exige una cuenta activa. La desactivación conserva el historial y requiere que quede al menos un administrador activo. Antes de desactivar a un planillero, coordina la sincronización de sus pasos pendientes y el cierre del turno. La PWA aplica la revocación al volver a conectarse.
+
 ### Ensayo previo al piloto HU10
 
 Ensaya primero con las cuentas y vehículos ficticios de la demo. Para el piloto en campo, confirma con la empresa la ruta, el reloj, el turno, los participantes y el entorno HTTPS. Acuerda con el responsable de la base la frecuencia de respaldo y los objetivos de recuperación antes de usar datos reales.
