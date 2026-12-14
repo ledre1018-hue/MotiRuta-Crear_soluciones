@@ -30,7 +30,7 @@ class PlanillaController {
 
     @GetMapping("/{id}")
     Planillas.Planilla consultar(Authentication sesion, @PathVariable long id) {
-        return planillas.propia(usuarios.actual(sesion), id, false);
+        return planillas.lectura(usuarios.actual(sesion), id);
     }
 
     @GetMapping

@@ -651,6 +651,11 @@ class FlujoPlanilleroTest {
 
         post("/auth/login", Map.of("username", "admin.demo", "password", "pruebas-admin-123"), null, 200);
         actualizarCsrf();
+        // El administrador de la empresa puede consultar la operación del planillero (solo lectura).
+        get("/planillas/" + planillaId, 200);
+        get("/planillas/" + planillaId + "/resumen", 200);
+        get("/pasos?planillaId=" + planillaId, 200);
+        get(ruta, 200);
         var eventos = get(ruta + "/auditoria?size=1", 200);
         assertEquals(2, eventos.path("totalElements").asInt());
         assertEquals("RECALCULO", eventos.path("items").get(0).path("tipo").asString());
@@ -674,6 +679,7 @@ class FlujoPlanilleroTest {
         post("/auth/login", Map.of("username", "admin.auditoria.ajena", "password", "pruebas-admin-123"), null, 200);
         actualizarCsrf();
         get(ruta + "/auditoria", 404);
+        get("/planillas/" + planillaId + "/resumen", 404);
         post("/auth/login", Map.of("username", "planillero.demo", "password", "pruebas-aisladas-123"), null, 200);
         actualizarCsrf();
     }

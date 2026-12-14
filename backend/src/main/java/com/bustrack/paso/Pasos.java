@@ -226,9 +226,15 @@ class Pasos {
     }
 
     Paso consultar(Identidad usuario, UUID id) {
+        // Lectura: propietario o ADMIN_EMPRESA de la misma empresa.
+        // Las escrituras (modificar) exigen PLANILLERO antes de llegar aquí.
         return jdbc.sql("SELECT " + CAMPOS + """
-                 FROM paso p WHERE p.id = :id AND p.usuario_id = :usuario
-                """).param("id", id).param("usuario", usuario.id()).query(Paso.class).optional()
+                 FROM paso p JOIN usuario titular ON titular.id = p.usuario_id
+                WHERE p.id = :id AND (p.usuario_id = :usuario
+                    OR (:administrador AND titular.empresa_id = :empresa))
+                """).param("id", id).param("usuario", usuario.id())
+                .param("administrador", usuario.rol().equals("ADMIN_EMPRESA"))
+                .param("empresa", usuario.empresaId()).query(Paso.class).optional()
                 .orElseThrow(() -> new ErrorApi(HttpStatus.NOT_FOUND, "PASO_NO_ENCONTRADO", "No se encontró el paso."));
     }
 
@@ -256,7 +262,7 @@ class Pasos {
     }
 
     Pagina<PasoListado> listar(Identidad usuario, long planillaId, Long vinculo, int page, int size) {
-        planillas.propia(usuario, planillaId, false);
+        planillas.lectura(usuario, planillaId);
         int offset = Pagina.desplazamiento(page, size);
         String filtro = " WHERE p.planilla_id = :planilla AND (CAST(:vinculo AS bigint) IS NULL OR p.ruta_punto_control_id = :vinculo)";
         var items = jdbc.sql("SELECT " + CAMPOS + """
