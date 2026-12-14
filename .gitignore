@@ -8,3 +8,10 @@ dist/
 .idea/
 .vscode/
 /MEMORIA.local.md
+# Artefactos de bases de datos locales (nunca commitear runtimes, p. ej. SQLite)
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
