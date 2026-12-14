@@ -2,6 +2,8 @@ package com.bustrack.shared;
 
 import jakarta.validation.ConstraintViolationException;
 import java.util.stream.Collectors;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,8 +16,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 /**
  * Unifica los errores de binding/validación de Spring con el mismo formato
  * (código estable y detalle en español) que los errores de negocio de ErrorApi.
+ * El orden máximo es necesario porque spring.mvc.problemdetails habilita el
+ * ProblemDetailsExceptionHandler de Boot, que si no captura estos errores antes.
  */
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 class ManejadorErrores {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
