@@ -43,3 +43,9 @@ jobs:
           BUSTRACK_TEST_DB_USER: bustrack_test
           BUSTRACK_TEST_DB_PASSWORD: bustrack_ci
         run: sh ./mvnw --batch-mode --no-transfer-progress verify
+      - name: Fallar si las pruebas de integracion fueron omitidas
+        working-directory: backend
+        run: |
+          f=target/surefire-reports/com.bustrack.FlujoPlanilleroTest.txt
+          grep -q "Skipped: 0" "$f" || { echo "::error::FlujoPlanilleroTest fue omitida; revisa BUSTRACK_TEST_DB_*"; exit 1; }
+          ! grep -q "Tests run: 0," "$f"
