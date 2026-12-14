@@ -1,6 +1,6 @@
 # BusTrack — Modelo de datos
 
-Versión 0.1 · Diseño lógico propuesto para PostgreSQL, Spring Data JPA y Flyway. No es una migración ejecutable. Fuentes: sección 6 del informe y README.
+Versión 0.1 · Diseño lógico propuesto para PostgreSQL, Spring Data JPA y Flyway. No es una migración ejecutable. La implementación vigente usa Spring JDBC (no JPA) con las migraciones Flyway V1–V9 de `backend/src/main/resources/db/migration`, que sí son ejecutables. Fuentes: sección 6 del informe y README.
 
 ## 1. Convenciones
 IDs de catálogo bigint identity; UUID generado por cliente para pasos y operaciones. Planillas y viajes bigint asignados por servidor (MVP requiere apertura y despacho online; offline registra pasos sobre planilla existente, véase API). Instantes timestamptz; Java Instant. Horas de franja time y fechas locales date. Distancias numeric(10,3), velocidad numeric(8,3), intervalos segundos integer. Campos de auditoría created_at, updated_at, version en entidades editables. Nombres físicos snake_case. NOT NULL salvo indicación ?. No persistir texto de contraseña. Usar enum Java STRING con CHECK de BD.

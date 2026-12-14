@@ -34,7 +34,7 @@ Las rutas de esta tabla usan el prefijo `/api/v1/admin` y requieren `ADMIN_EMPRE
 Un punto compartido ya vinculado a la empresa aparece como consultable con `editable: false`. Se puede vincular a otros sentidos de la misma empresa. Un registro ajeno devuelve `404`. Los duplicados, solapamientos y versiones obsoletas devuelven `409`.
 
 ## 1. Convenciones y seguridad
-Authorization: Bearer <token> si se elige JWT; expiración corta, renovación segura y revocación según implementación. HTTPS en producción. No confiar en roles ni empresa del payload. ADMIN_EMPRESA (A) y PLANILLERO (P) solo con alcance autorizado. Listados `page=0&size=20` (máximo 100), orden estable; respuesta `{ "items": [], "page": 0, "size": 20, "totalElements": 0 }`. No devolver entidades JPA ni passwordHash. Validación Bean Validation y servicio.
+La implementación vigente usa sesión con cookie (ver «Implementación inicial»); `Authorization: Bearer <token>` (JWT) queda como variante propuesta no implementada. HTTPS en producción. No confiar en roles ni empresa del payload. ADMIN_EMPRESA (A) y PLANILLERO (P) solo con alcance autorizado. Listados `page=0&size=20` (máximo 100), orden estable; respuesta `{ "items": [], "page": 0, "size": 20, "totalElements": 0 }`. No devolver entidades JPA ni passwordHash. Validación Bean Validation y servicio.
 
 ## 2. Catálogos
 | Método y ruta | Entrada / filtro | Resultado | Rol |
@@ -155,4 +155,4 @@ Formato `application/problem+json`:
 Códigos estables adicionales: VEHICULO_INCOMPATIBLE, PUNTO_NO_ASIGNADO, PLANILLA_CERRADA, CONFIG_SOLAPADA, UUID_CONFLICT. Sin configuración de intervalo no es error: SIN_REFERENCIA.
 
 ## 6. Implementación y pruebas
-Documentar OpenAPI desde controladores DTO; pruebas MockMvc de 400/401/403/409 y Testcontainers para persistencia, recálculo y concurrencia. El contrato no se ha ejecutado: ajustar nombres/versiones antes de publicar y mantener compatibilidad v1. No enviar datos personales en logs.
+Documentar OpenAPI desde controladores DTO; pruebas MockMvc de 400/401/403/409 y Testcontainers para persistencia, recálculo y concurrencia. El contrato de «Implementación inicial» ya se ejecuta y está cubierto por pruebas de integración; el resto permanece como propuesta: ajustar nombres/versiones antes de publicar cualquier endpoint nuevo y mantener compatibilidad v1. No enviar datos personales en logs.

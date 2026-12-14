@@ -10,7 +10,7 @@ La versión de demostración sirve una interfaz web desde Spring Boot y usa Post
 
 | Trabajo | Estado | Disponible y pendiente |
 |---|---|---|
-| T01–T05 · Fundamentos | En revisión | Flyway aplica nueve migraciones al arrancar sobre PostgreSQL 16 vacío. El workflow de CI usa Java 21 y PostgreSQL 16. Quedan la revisión de la entrega y la validación del proceso con planilleros. |
+| T01–T05 · Fundamentos | Implementado | PR #2 fusionado a `main`; Flyway aplica nueve migraciones al arrancar sobre PostgreSQL 16 vacío y el workflow de CI (Java 21 + PostgreSQL 16) pasó en la rama feature y en el merge. Queda la validación del proceso con planilleros. |
 | HU01 · Acceso y permisos | Implementado | Inicio y cierre de sesión, BCrypt, CSRF y acceso según empresa, rol y asignación. El operador técnico puede crear cuentas, restablecer contraseñas y desactivar cuentas desde la terminal. Los cambios revocan el acceso de sesiones abiertas y se protege al último administrador activo. |
 | HU02 · Catálogos | Implementado | Alta, consulta, edición, desactivación y reactivación de vehículos, rutas, sentidos, puntos de control y vínculos. Los puntos compartidos se consultan y vinculan dentro del alcance de la empresa. |
 | HU03 · Objetivos y asignaciones | Implementado | El administrador configura franjas y vigencias por sentido o punto y asigna planilleros activos a los vínculos. Se validan solapamientos y versiones. La planilla usa la asignación vigente y la prioridad de punto sobre sentido. |
