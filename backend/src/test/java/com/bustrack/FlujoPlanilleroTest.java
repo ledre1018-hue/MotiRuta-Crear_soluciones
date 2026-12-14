@@ -76,6 +76,11 @@ class FlujoPlanilleroTest {
         var manifiesto = cliente.send(HttpRequest.newBuilder(base.resolve("/manifest.webmanifest")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, manifiesto.statusCode());
+        var salud = cliente.send(HttpRequest.newBuilder(base.resolve("/actuator/health")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, salud.statusCode());
+        assertEquals("UP", json.readTree(salud.body()).path("status").asString());
+        assertTrue(salud.headers().firstValue("Content-Security-Policy").orElse("").contains("default-src 'self'"));
         var iconos = json.readTree(manifiesto.body()).path("icons");
         assertEquals(List.of("192x192", "512x512"), iconos.valueStream().map(icono -> icono.path("sizes").asString()).toList());
 

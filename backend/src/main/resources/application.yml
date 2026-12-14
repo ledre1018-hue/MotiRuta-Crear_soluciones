@@ -8,6 +8,14 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+management:
+  endpoint:
+    health:
+      show-details: never
+  endpoints:
+    web:
+      exposure:
+        include: health
 server:
   servlet:
     session:

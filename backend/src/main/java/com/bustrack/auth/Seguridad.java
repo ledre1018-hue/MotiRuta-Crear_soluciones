@@ -47,7 +47,7 @@ class Seguridad {
         http.authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/index.html", "/app.js", "/api.js", "/catalogo.js", "/styles.css", "/logo-bustrack.png",
                                 "/red.js", "/offline.js", "/sw.js", "/manifest.webmanifest", "/icono-192.png", "/icono-512.png",
-                                "/api/v1/auth/csrf", "/api/v1/auth/login", "/error").permitAll()
+                                "/api/v1/auth/csrf", "/api/v1/auth/login", "/error", "/actuator/health").permitAll()
                         .anyRequest().authenticated())
                 .securityContext(context -> context.securityContextRepository(sesiones))
                 .requestCache(cache -> cache.disable())
@@ -59,7 +59,10 @@ class Seguridad {
                                         "Inicie sesión para continuar."))
                         .accessDeniedHandler((request, response, error) ->
                                 problema(response, json, HttpStatus.FORBIDDEN, "ACCESO_DENEGADO",
-                                        "La operación requiere autorización y un token CSRF válido.")));
+                                        "La operación requiere autorización y un token CSRF válido.")))
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
+                        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;"
+                        + " connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")));
         return http.build();
     }
 
