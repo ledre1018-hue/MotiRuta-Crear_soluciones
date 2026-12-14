@@ -76,6 +76,11 @@ class FlujoPlanilleroTest {
         var manifiesto = cliente.send(HttpRequest.newBuilder(base.resolve("/manifest.webmanifest")).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, manifiesto.statusCode());
+        var salud = cliente.send(HttpRequest.newBuilder(base.resolve("/actuator/health")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, salud.statusCode());
+        assertEquals("UP", json.readTree(salud.body()).path("status").asString());
+        assertTrue(salud.headers().firstValue("Content-Security-Policy").orElse("").contains("default-src 'self'"));
         var iconos = json.readTree(manifiesto.body()).path("icons");
         assertEquals(List.of("192x192", "512x512"), iconos.valueStream().map(icono -> icono.path("sizes").asString()).toList());
 
@@ -410,6 +415,14 @@ class FlujoPlanilleroTest {
         enviarCambio("PUT", "/admin/puntos-control/" + ajeno,
                 Map.of("nombre", "No permitido", "activo", true, "version", 0), 404);
 
+        var puntoCinco = post("/admin/puntos-control", Map.of("nombre", "Reloj a cinco km", "activo", true), null, 201);
+        post(idaUrl + "/vinculos", Map.of("puntoControlId", puntoCinco.path("id").asLong(), "orden", 3,
+                "tipo", "RELOJ", "distanciaOrigenKm", 5), null, 201);
+        var puntoTres = post("/admin/puntos-control", Map.of("nombre", "Reloj a tres km", "activo", true), null, 201);
+        assertEquals("DISTANCIA_NO_MONOTONA", post(idaUrl + "/vinculos",
+                Map.of("puntoControlId", puntoTres.path("id").asLong(), "orden", 4, "tipo", "RELOJ", "distanciaOrigenKm", 3),
+                null, 400).path("code").asString());
+
         var general = Map.<String, Object>of("segundoInicio", 0, "segundoFin", 86400,
                 "vigenciaDesde", "2026-12-03", "intervaloSeg", 360);
         String objetivosUrl = vueltaUrl + "/objetivos";
@@ -485,9 +498,11 @@ class FlujoPlanilleroTest {
         assertTrue(inicio.body().contains("Planilla de pasos"));
         get("/auth/me", 401);
         actualizarCsrf();
+        assertEquals("DATOS_INVALIDOS", post("/auth/login", Map.of("username", "planillero.demo"), null, 400).path("code").asString());
         post("/auth/login", Map.of("username", "planillero.demo", "password", "contraseña-incorrecta"), null, 401);
         post("/auth/login", Map.of("username", "PLANILLERO.DEMO", "password", "pruebas-aisladas-123"), null, 200);
         actualizarCsrf();
+        assertEquals("ENCABEZADO_REQUERIDO", post("/pasos", Map.of(), null, 400).path("code").asString());
         assertEquals("PLANILLERO", get("/auth/me", 200).path("rol").asString());
 
         var vinculos = get("/ruta-puntos-control", 200).path("items");
@@ -649,6 +664,11 @@ class FlujoPlanilleroTest {
 
         post("/auth/login", Map.of("username", "admin.demo", "password", "pruebas-admin-123"), null, 200);
         actualizarCsrf();
+        // El administrador de la empresa puede consultar la operación del planillero (solo lectura).
+        get("/planillas/" + planillaId, 200);
+        get("/planillas/" + planillaId + "/resumen", 200);
+        get("/pasos?planillaId=" + planillaId, 200);
+        get(ruta, 200);
         var eventos = get(ruta + "/auditoria?size=1", 200);
         assertEquals(2, eventos.path("totalElements").asInt());
         assertEquals("RECALCULO", eventos.path("items").get(0).path("tipo").asString());
@@ -672,6 +692,7 @@ class FlujoPlanilleroTest {
         post("/auth/login", Map.of("username", "admin.auditoria.ajena", "password", "pruebas-admin-123"), null, 200);
         actualizarCsrf();
         get(ruta + "/auditoria", 404);
+        get("/planillas/" + planillaId + "/resumen", 404);
         post("/auth/login", Map.of("username", "planillero.demo", "password", "pruebas-aisladas-123"), null, 200);
         actualizarCsrf();
     }

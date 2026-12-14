@@ -33,7 +33,7 @@ Fuera del MVP: GPS continuo, aplicación de pasajeros, optimización automática
 
 La empresa se obtiene de la identidad y permisos del usuario, no se confía en un ID enviado por el cliente. Si un reloj atiende varias empresas, se requiere una asignación explícita por empresa/ruta/sentido.
 
-## 3. Tecnologías recomendadas
+## 3. Tecnologías recomendadas (propuesta inicial)
 
 | Capa | Tecnología |
 |---|---|
@@ -46,7 +46,7 @@ La empresa se obtiene de la identidad y permisos del usuario, no se confía en u
 | Infraestructura | Docker Compose, Git/GitHub |
 | Más adelante | PostGIS, MapLibre, OpenStreetMap, SSE/WebSocket |
 
-Versiones propuestas, no obligatorias; fijar versiones concretas compatibles al generar los proyectos. Comenzar con un **monolito modular**, no microservicios. PostgreSQL permite incorporar PostGIS cuando se necesiten geometrías.
+Versiones propuestas, no obligatorias; fijar versiones concretas compatibles al generar los proyectos. Comenzar con un **monolito modular**, no microservicios. PostgreSQL permite incorporar PostGIS cuando se necesiten geometrías. La tabla es la propuesta inicial: la implementación vigente (Spring JDBC, sesión con cookie y frontend HTML/JS servido por Spring en lugar de Angular/JPA/JWT) se resume en los dos párrafos siguientes.
 
 El registro de pasos usa Spring JDBC para declarar las consultas de secuencia y los bloqueos dentro de la transacción. Spring Security autentica con BCrypt y sesión.
 La primera interfaz se sirve desde el mismo Spring Boot con HTML, CSS y JavaScript. El navegador usa la API y la sesión del mismo origen. Esta versión requiere conexión para operar.
@@ -413,35 +413,35 @@ Ejecutar tests backend con `./mvnw test` (Windows: `.\mvnw.cmd test`) y frontend
 
 ### Sprint 0 — Base y validación
 
-- [ ] Crear repositorio, README, tablero y entorno local.
+- [x] Crear repositorio, README, tablero y entorno local.
 - [ ] Guardar informe y prototipos en documentación (si hay permiso).
 - [ ] Validar flujo con planilleros; conseguir una planilla real con permiso.
-- [ ] Definir roles, alcance multiempresa, puntos y configuración de una ruta piloto.
+- [x] Definir roles, alcance multiempresa, puntos y configuración de una ruta piloto.
 - [x] Crear DER y primera migración Flyway.
 
 ### Sprint 1 — Catálogos y seguridad
 
-- [ ] Login y autorización por empresa/punto.
-- [ ] CRUD de empresa (aprovisionamiento), vehículos, rutas, sentidos y puntos.
-- [ ] Configuración de intervalos y asignaciones.
-- [ ] Tests de permisos y validación.
+- [x] Login y autorización por empresa/punto.
+- [x] CRUD de empresa (aprovisionamiento), vehículos, rutas, sentidos y puntos.
+- [x] Configuración de intervalos y asignaciones.
+- [x] Tests de permisos y validación.
 
 ### Sprint 2 — Núcleo operativo (primer flujo completo)
 
-- [ ] Abrir planilla, registrar salida y paso.
+- [x] Abrir planilla, registrar salida y paso.
 - [x] Servicio de cálculo de intervalos con pruebas unitarias.
 - [x] Pantallas Planilla del punto y Registrar paso.
 - [x] Validar el flujo en línea con datos ficticios.
 
 ### Sprint 3 — Correcciones y cierre
 
-- [ ] Auditoría, corrección, anulación y recálculo.
+- [x] Auditoría, corrección, anulación y recálculo.
 - [x] Resumen y cierre de planilla.
-- [ ] Tests de concurrencia y orden de eventos.
+- [x] Tests de concurrencia y orden de eventos.
 
 ### Sprint 4 — Offline y piloto
 
-- [ ] IndexedDB, cola idempotente y sincronización.
+- [x] IndexedDB, cola idempotente y sincronización.
 - [ ] Probar en móvil, sin señal y con dos dispositivos.
 - [ ] Validar reglas con una empresa y una ruta real.
 

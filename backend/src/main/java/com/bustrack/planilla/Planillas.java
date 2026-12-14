@@ -41,6 +41,24 @@ public class Planillas {
                         "Ya tiene una planilla abierta para este reloj."));
     }
 
+    /**
+     * Lectura por propietario o, para ADMIN_EMPRESA, por cualquier planilla de su empresa.
+     * Las escrituras siguen usando propia() (solo el propietario planillero).
+     */
+    public Planilla lectura(Identidad usuario, long id) {
+        return jdbc.sql("""
+                SELECT pl.id, pl.punto_control_id, pl.apertura, pl.cierre, pl.estado, pl.version
+                FROM planilla pl JOIN usuario titular ON titular.id = pl.usuario_id
+                WHERE pl.id = :id AND (pl.usuario_id = :usuario
+                    OR (:administrador AND titular.empresa_id = :empresa))
+                """).param("id", id).param("usuario", usuario.id())
+                .param("administrador", usuario.rol().equals("ADMIN_EMPRESA"))
+                .param("empresa", usuario.empresaId())
+                .query(Planilla.class).optional()
+                .orElseThrow(() -> new ErrorApi(HttpStatus.NOT_FOUND, "PLANILLA_NO_ENCONTRADA",
+                        "No se encontró la planilla."));
+    }
+
     public Planilla propia(Identidad usuario, long id, boolean bloquear) {
         return jdbc.sql("""
                 SELECT id, punto_control_id, apertura, cierre, estado, version
@@ -54,15 +72,20 @@ public class Planillas {
     Pagina<Planilla> listar(Identidad usuario, Estado estado, Long punto, int page, int size) {
         int offset = Pagina.desplazamiento(page, size);
         String filtro = """
-                 FROM planilla WHERE usuario_id = :usuario AND estado = :estado
-                    AND (CAST(:punto AS bigint) IS NULL OR punto_control_id = :punto)
+                 FROM planilla pl JOIN usuario titular ON titular.id = pl.usuario_id
+                WHERE (pl.usuario_id = :usuario OR (:administrador AND titular.empresa_id = :empresa))
+                    AND pl.estado = :estado
+                    AND (CAST(:punto AS bigint) IS NULL OR pl.punto_control_id = :punto)
                 """;
-        var items = jdbc.sql("SELECT id, punto_control_id, apertura, cierre, estado, version" + filtro
-                        + " ORDER BY id DESC LIMIT :size OFFSET :offset")
-                .param("usuario", usuario.id()).param("estado", estado.name()).param("punto", punto)
+        boolean administrador = usuario.rol().equals("ADMIN_EMPRESA");
+        var items = jdbc.sql("SELECT pl.id, pl.punto_control_id, pl.apertura, pl.cierre, pl.estado, pl.version" + filtro
+                        + " ORDER BY pl.id DESC LIMIT :size OFFSET :offset")
+                .param("usuario", usuario.id()).param("administrador", administrador).param("empresa", usuario.empresaId())
+                .param("estado", estado.name()).param("punto", punto)
                 .param("size", size).param("offset", offset).query(Planilla.class).list();
         long total = jdbc.sql("SELECT count(*)" + filtro)
-                .param("usuario", usuario.id()).param("estado", estado.name()).param("punto", punto).query(Long.class).single();
+                .param("usuario", usuario.id()).param("administrador", administrador).param("empresa", usuario.empresaId())
+                .param("estado", estado.name()).param("punto", punto).query(Long.class).single();
         return new Pagina<>(items, page, size, total);
     }
 
@@ -90,7 +113,6 @@ public class Planillas {
     }
 
     Resumen resumen(Identidad usuario, long id) {
-        usuario.exigirPlanillero();
         var filas = jdbc.sql("""
                 SELECT pl.estado, s.id AS ruta_sentido_id, r.codigo, s.sentido,
                        count(*) FILTER (WHERE p.estado = 'VALIDO') AS pasos_validos,
@@ -106,10 +128,14 @@ public class Planillas {
                 LEFT JOIN ruta_punto_control v ON v.id = p.ruta_punto_control_id
                 LEFT JOIN ruta_sentido s ON s.id = v.ruta_sentido_id
                 LEFT JOIN ruta r ON r.id = s.ruta_id
-                WHERE pl.id = :id AND pl.usuario_id = :usuario
+                WHERE pl.id = :id AND (pl.usuario_id = :usuario
+                    OR (:administrador AND EXISTS (SELECT 1 FROM usuario titular
+                        WHERE titular.id = pl.usuario_id AND titular.empresa_id = :empresa)))
                 GROUP BY GROUPING SETS ((pl.id, pl.estado), (pl.id, pl.estado, s.id, r.codigo, s.sentido))
                 ORDER BY grouping(s.id) DESC, r.codigo, s.sentido
-                """).param("id", id).param("usuario", usuario.id()).query(FilaResumen.class)
+                """).param("id", id).param("usuario", usuario.id())
+                .param("administrador", usuario.rol().equals("ADMIN_EMPRESA"))
+                .param("empresa", usuario.empresaId()).query(FilaResumen.class)
                 .list();
         return resumirFilas(id, filas);
     }

@@ -31,6 +31,7 @@ async function usar(nombre, modo, ejecutar) {
         const transaccion = base.transaction(nombre, modo);
         const solicitud = ejecutar(transaccion.objectStore(nombre));
         transaccion.oncomplete = () => resolve(solicitud?.result);
+        transaccion.onerror = () => reject(transaccion.error ?? new Error('No se pudo acceder al almacenamiento local.'));
         transaccion.onabort = () => reject(transaccion.error ?? new Error('No se pudo guardar en este dispositivo.'));
     });
 }

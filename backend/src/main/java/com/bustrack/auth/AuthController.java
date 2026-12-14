@@ -23,11 +23,14 @@ class AuthController {
     private final AuthenticationManager autenticador;
     private final HttpSessionSecurityContextRepository sesiones;
     private final Usuarios usuarios;
+    private final IntentosLogin intentos;
 
-    AuthController(AuthenticationManager autenticador, HttpSessionSecurityContextRepository sesiones, Usuarios usuarios) {
+    AuthController(AuthenticationManager autenticador, HttpSessionSecurityContextRepository sesiones, Usuarios usuarios,
+                   IntentosLogin intentos) {
         this.autenticador = autenticador;
         this.sesiones = sesiones;
         this.usuarios = usuarios;
+        this.intentos = intentos;
     }
 
     @GetMapping("/csrf")
@@ -38,7 +41,13 @@ class AuthController {
     @PostMapping("/login")
     Usuarios.Identidad login(@RequestBody @Valid Credenciales datos, HttpServletRequest request,
                             HttpServletResponse response) {
+        String clave = request.getRemoteAddr() + "|" + Usuarios.normalizar(datos.username());
+        if (intentos.bloqueado(clave)) {
+            throw new ErrorApi(HttpStatus.TOO_MANY_REQUESTS, "DEMASIADOS_INTENTOS",
+                    "Demasiados intentos de ingreso. Inténtalo de nuevo en unos minutos.");
+        }
         if (datos.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            intentos.registrarFallo(clave);
             throw credencialesInvalidas();
         }
         Authentication sesion;
@@ -46,8 +55,10 @@ class AuthController {
             sesion = autenticador.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(datos.username(), datos.password()));
         } catch (AuthenticationException error) {
+            intentos.registrarFallo(clave);
             throw credencialesInvalidas();
         }
+        intentos.limpiar(clave);
         Usuarios.Identidad identidad = usuarios.actual(sesion);
         if (request.getSession(false) != null) {
             request.getSession(false).invalidate();
@@ -68,6 +79,8 @@ class AuthController {
         return new ErrorApi(HttpStatus.UNAUTHORIZED, "CREDENCIALES_INVALIDAS", "Credenciales inválidas.");
     }
 
-    record Credenciales(@NotBlank @Size(max = 80) String username, @NotBlank @Size(max = 72) String password) {}
+    // La contraseña se valida por bytes UTF-8 (máx. 72, límite de BCrypt) en login();
+    // el máximo en caracteres evita cargas absurdamente grandes sin cambiar el código de error.
+    record Credenciales(@NotBlank @Size(max = 80) String username, @NotBlank @Size(max = 256) String password) {}
     record Token(String headerName, String token) {}
 }
