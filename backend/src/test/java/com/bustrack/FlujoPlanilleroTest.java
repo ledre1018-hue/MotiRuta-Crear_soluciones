@@ -485,9 +485,11 @@ class FlujoPlanilleroTest {
         assertTrue(inicio.body().contains("Planilla de pasos"));
         get("/auth/me", 401);
         actualizarCsrf();
+        assertEquals("DATOS_INVALIDOS", post("/auth/login", Map.of("username", "planillero.demo"), null, 400).path("code").asString());
         post("/auth/login", Map.of("username", "planillero.demo", "password", "contraseña-incorrecta"), null, 401);
         post("/auth/login", Map.of("username", "PLANILLERO.DEMO", "password", "pruebas-aisladas-123"), null, 200);
         actualizarCsrf();
+        assertEquals("ENCABEZADO_REQUERIDO", post("/pasos", Map.of(), null, 400).path("code").asString());
         assertEquals("PLANILLERO", get("/auth/me", 200).path("rol").asString());
 
         var vinculos = get("/ruta-puntos-control", 200).path("items");

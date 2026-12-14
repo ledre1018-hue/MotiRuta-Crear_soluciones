@@ -68,6 +68,8 @@ class AuthController {
         return new ErrorApi(HttpStatus.UNAUTHORIZED, "CREDENCIALES_INVALIDAS", "Credenciales inválidas.");
     }
 
-    record Credenciales(@NotBlank @Size(max = 80) String username, @NotBlank @Size(max = 72) String password) {}
+    // La contraseña se valida por bytes UTF-8 (máx. 72, límite de BCrypt) en login();
+    // el máximo en caracteres evita cargas absurdamente grandes sin cambiar el código de error.
+    record Credenciales(@NotBlank @Size(max = 80) String username, @NotBlank @Size(max = 256) String password) {}
     record Token(String headerName, String token) {}
 }
