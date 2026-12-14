@@ -17,6 +17,7 @@ management:
       exposure:
         include: health
 server:
+  port: ${PORT:8080}
   servlet:
     session:
       timeout: 30m

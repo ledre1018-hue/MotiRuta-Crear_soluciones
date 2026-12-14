@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: bustrack
+    runtime: docker
+    branch: main
+    plan: free
+    autoDeploy: true
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bustrack-db
+          property: connectionString
+      - key: DB_USER
+        fromDatabase:
+          name: bustrack-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: bustrack-db
+          property: password
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      # NO activar el perfil demo en producción (SPRING_PROFILES_ACTIVE vacío).
+      # Las cuentas iniciales se crean con el comando `aprovisionar`
+      # (ver despliegue-render.md).
+
+databases:
+  - name: bustrack-db
+    databaseName: bustrack
+    user: bustrack
+    plan: free
