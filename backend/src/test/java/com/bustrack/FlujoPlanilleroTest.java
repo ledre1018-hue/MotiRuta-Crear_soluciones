@@ -410,6 +410,14 @@ class FlujoPlanilleroTest {
         enviarCambio("PUT", "/admin/puntos-control/" + ajeno,
                 Map.of("nombre", "No permitido", "activo", true, "version", 0), 404);
 
+        var puntoCinco = post("/admin/puntos-control", Map.of("nombre", "Reloj a cinco km", "activo", true), null, 201);
+        post(idaUrl + "/vinculos", Map.of("puntoControlId", puntoCinco.path("id").asLong(), "orden", 3,
+                "tipo", "RELOJ", "distanciaOrigenKm", 5), null, 201);
+        var puntoTres = post("/admin/puntos-control", Map.of("nombre", "Reloj a tres km", "activo", true), null, 201);
+        assertEquals("DISTANCIA_NO_MONOTONA", post(idaUrl + "/vinculos",
+                Map.of("puntoControlId", puntoTres.path("id").asLong(), "orden", 4, "tipo", "RELOJ", "distanciaOrigenKm", 3),
+                null, 400).path("code").asString());
+
         var general = Map.<String, Object>of("segundoInicio", 0, "segundoFin", 86400,
                 "vigenciaDesde", "2026-12-03", "intervaloSeg", 360);
         String objetivosUrl = vueltaUrl + "/objetivos";

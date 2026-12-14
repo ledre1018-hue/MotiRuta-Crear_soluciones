@@ -148,6 +148,7 @@ class RedOperativa {
     Vinculo crearVinculo(Identidad usuario, long sentidoId, RedController.NuevoVinculo datos) {
         exigirSentido(usuario, sentidoId);
         exigirPunto(usuario, datos.puntoControlId());
+        exigirDistanciaMonotona(sentidoId, null, datos.orden(), datos.distanciaOrigenKm());
         return guardar(() -> jdbc.sql("""
                 INSERT INTO ruta_punto_control AS v (ruta_sentido_id, punto_control_id, orden, distancia_origen_km, tipo)
                 VALUES (:sentido, :punto, :orden, :distancia, :tipo)
@@ -159,7 +160,8 @@ class RedOperativa {
     }
 
     Vinculo actualizarVinculo(Identidad usuario, long id, RedController.DatosVinculo datos) {
-        exigirVinculo(usuario, id);
+        var actual = exigirVinculo(usuario, id);
+        exigirDistanciaMonotona(actual.rutaSentidoId(), id, datos.orden(), datos.distanciaOrigenKm());
         return guardar(() -> empresa("""
                 UPDATE ruta_punto_control v SET orden = :orden, distancia_origen_km = :distancia, tipo = :tipo,
                                                activo = :activo, version = v.version + 1
@@ -171,6 +173,26 @@ class RedOperativa {
                 .param("tipo", datos.tipo().name()).param("activo", datos.activo())
                 .query(Vinculo.class).optional().orElseThrow(this::conflictoVersion),
                 "El orden ya está registrado en este sentido.");
+    }
+
+    // La distancia de origen debe crecer con el orden dentro del sentido;
+    // si no, la ETA posterior quedaría sin estimación por configuración incoherente.
+    private void exigirDistanciaMonotona(long sentidoId, Long excluirId, int orden, BigDecimal distancia) {
+        if (distancia == null) {
+            return;
+        }
+        long incoherentes = jdbc.sql("""
+                SELECT count(*) FROM ruta_punto_control
+                WHERE ruta_sentido_id = :sentido AND (CAST(:excluir AS bigint) IS NULL OR id <> :excluir)
+                  AND distancia_origen_km IS NOT NULL
+                  AND ((orden < :orden AND distancia_origen_km > :distancia)
+                    OR (orden > :orden AND distancia_origen_km < :distancia))
+                """).param("sentido", sentidoId).param("excluir", excluirId)
+                .param("orden", orden).param("distancia", distancia).query(Long.class).single();
+        if (incoherentes > 0) {
+            throw new ErrorApi(HttpStatus.BAD_REQUEST, "DISTANCIA_NO_MONOTONA",
+                    "La distancia debe crecer con el orden de los puntos del sentido.");
+        }
     }
 
     private void exigirRuta(Identidad usuario, long id) {
